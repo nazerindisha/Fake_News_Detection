@@ -560,6 +560,25 @@ body {
   color: #7dd3fc;
 }
 
+.badge-rose {
+  background: rgba(244, 63, 94, 0.08);
+  border: 1px solid rgba(244, 63, 94, 0.22);
+  color: #e11d48;
+}
+[data-theme="dark"] .badge-rose {
+  background: rgba(244, 63, 94, 0.16);
+  border-color: rgba(244, 63, 94, 0.32);
+  color: #fda4af;
+}
+
+/* Forensic Range Slider & ELA Canvas Frame */
+.ela-slider {
+  accent-color: #7c3aed;
+}
+[data-theme="dark"] .ela-slider {
+  accent-color: #a78bfa;
+}
+
 /* Custom Scrollbar */
 ::-webkit-scrollbar {
   width: 6px;
