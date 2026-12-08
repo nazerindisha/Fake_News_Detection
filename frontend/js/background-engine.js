@@ -7,11 +7,11 @@
  */
 
 (function () {
-  const PATTERNS = ["grid", "neural"];
+  const PATTERNS = ["grid", "neural", "skyline"];
   let currentPatternIndex = 0;
   let isAutoCycle = true;
   let cycleTimer = null;
-  const CYCLE_INTERVAL = 10000;
+  const CYCLE_INTERVAL = 8000;
   let canvasAnimId = null;
 
   // -------------------------------------------------------------
@@ -21,11 +21,14 @@
     const container = document.getElementById("dynamicBgContainer");
     if (!container) return;
 
-    // Render Layer 1: Clean Technical Coordinate Grid (+)
+    // Render Layer 1: Technical Blueprint Coordinate Grid (+)
     container.appendChild(createGridLayer());
 
-    // Render Layer 2: Subtle 3D Constellation Canvas
+    // Render Layer 2: Dual-Shell 3D Geodesic AI Constellation Canvas
     container.appendChild(createNeuralLayer());
+
+    // Render Layer 3: Digital City Matrix Skyline & Layered Horizon Waves
+    container.appendChild(createSkylineLayer());
 
     // Restore saved pattern or default to grid
     const savedPattern = localStorage.getItem("vf_bg_pattern") || "grid";

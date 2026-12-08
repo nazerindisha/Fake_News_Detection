@@ -81,6 +81,13 @@
   --grid-cross-subtle: rgba(100, 116, 139, 0.14);
   --grid-text: rgba(100, 116, 139, 0.22);
 
+  /* Layer 3: Skyline Architectural Frosted Slate Tokens */
+  --skyline-sky-start: #DCE6F7;
+  --skyline-sky-end: #F2F6FC;
+  --skyline-win-fore: #7C92B8;
+  --skyline-win-back: #BDCBE3;
+  --skyline-mist: #F4F7FC;
+
   --scrollbar-thumb: #CBD5E1;
   --scrollbar-thumb-hover: #94A3B8;
 }
@@ -160,6 +167,12 @@
   --grid-cross-subtle: rgba(148, 163, 184, 0.12);
   --grid-text: rgba(148, 163, 184, 0.18);
 
+  --skyline-sky-start: #1E2C47;
+  --skyline-sky-end: #090D16;
+  --skyline-win-fore: #7F98C4;
+  --skyline-win-back: #34476B;
+  --skyline-mist: #090D16;
+
   --scrollbar-thumb: #334155;
   --scrollbar-thumb-hover: #475569;
 }
@@ -233,6 +246,39 @@ body {
 
 .skyline-sky-ribbon { transition: fill 0.3s ease; }
 .skyline-window { transition: fill 0.3s ease, opacity 0.3s ease; }
+
+@keyframes buildingRiseUp {
+  0% {
+    transform: translateY(160px) scaleY(0.35);
+    opacity: 0;
+  }
+  70% {
+    transform: translateY(-4px) scaleY(1.01);
+    opacity: 0.95;
+  }
+  100% {
+    transform: translateY(0) scaleY(1);
+    opacity: 1;
+  }
+}
+
+.skyline-bldg-item {
+  transform-origin: bottom center;
+  will-change: transform, opacity;
+}
+
+.animate-build .skyline-bldg-item {
+  animation: buildingRiseUp 1.05s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+@keyframes matrixWindowBlink {
+  0%, 100% { opacity: 0.35; }
+  50% { opacity: 0.95; }
+}
+
+.matrix-live-pulse {
+  animation: matrixWindowBlink 3.2s ease-in-out infinite alternate;
+}
 
 .foreground-scrim {
   position: fixed;
