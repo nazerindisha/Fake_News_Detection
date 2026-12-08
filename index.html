@@ -3,503 +3,1018 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>VeriFact AI — Luxury Multimodal Fact Intelligence</title>
-  
-  <!-- Tailwind CSS & Google Fonts -->
+  <title>VERIFACT AI — Fact Verification &amp; Media Forensics</title>
+
+  <!-- Instant Theme Pre-load (Zero Flash) -->
+  <script>
+    (function () {
+      const saved = localStorage.getItem("vf_theme");
+      const theme = saved === "dark" ? "dark" : "light";
+      document.documentElement.setAttribute("data-theme", theme);
+    })();
+  </script>
+
+  <!-- Tailwind CSS -->
   <script src="https://cdn.tailwindcss.com"></script>
-  <link rel="preconnect" href="https://fonts.googleapis.com">
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800;900&family=Noto+Sans+Bengali:wght@400;500;600;700&family=Hind+Siliguri:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet">
-  
-  <!-- Modular Custom Stylesheet -->
+  <script>
+    tailwind.config = {
+      darkMode: ["selector", '[data-theme="dark"]']
+    };
+  </script>
+
+  <!-- Inter & Noto Sans Bengali Fonts -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link
+    href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Noto+Sans+Bengali:wght@400;500;600;700&display=swap"
+    rel="stylesheet"
+  />
+
+  <!-- Design System Stylesheet -->
   <link rel="stylesheet" href="css/styles.css" />
 </head>
-<body class="selection:bg-indigo-600 selection:text-white flex flex-col justify-between">
+<body class="min-h-screen flex flex-col antialiased selection:bg-[#E9EEF8] selection:text-[#111827]">
 
-  <!-- Pure Dynamic Vector Background Layer Container (SVG & Canvas) -->
-  <div id="dynamicBgContainer" class="fixed inset-0 z-0 pointer-events-none overflow-hidden" aria-hidden="true"></div>
-
-  <!-- Ambient Luxury Canvas with Subtle Pastel Glows -->
-  <div class="fixed inset-0 pointer-events-none z-0 overflow-hidden" aria-hidden="true">
-    <!-- Top Central Ambient Spotlight (Soft Indigo) -->
-    <div id="ambientSpotlight" class="absolute -top-[280px] left-1/2 -translate-x-1/2 w-[1300px] h-[700px] rounded-full pointer-events-none"
-         style="background: radial-gradient(ellipse at top, var(--spotlight-1), transparent 70%);"></div>
-    
-    <!-- Secondary Bottom Ambient Glow (Soft Sky Cyan) -->
-    <div class="absolute -bottom-[220px] -right-[120px] w-[750px] h-[650px] rounded-full pointer-events-none"
-         style="background: radial-gradient(ellipse at center, var(--spotlight-2), transparent 70%);"></div>
-
-    <!-- Tertiary Ambient Side Aura (Soft Rose) -->
-    <div class="absolute top-[40%] -left-[180px] w-[600px] h-[600px] rounded-full pointer-events-none"
-         style="background: radial-gradient(ellipse at center, var(--spotlight-3), transparent 70%);"></div>
-
-    <!-- Micro Dot-Matrix Grid with Subtle Radial Fade Mask -->
-    <div id="ambientDots" class="absolute inset-0 [background-size:26px_26px] [mask-image:radial-gradient(ellipse_75%_65%_at_50%_35%,#000_50%,transparent_100%)] opacity-70"
-         style="background-image: radial-gradient(var(--bg-dots) 1px, transparent 1px);"></div>
-
-    <!-- Top Rim Illumination Beam -->
-    <div class="absolute top-0 left-0 right-0 h-[1px]"
-         style="background: linear-gradient(90deg, transparent, var(--top-rim-beam), transparent);"></div>
+  <!-- Subtle Dynamic Vector Background + Frosted Horizon Waves -->
+  <div id="dynamicBgContainer" aria-hidden="true"></div>
+  <div class="foreground-scrim" aria-hidden="true"></div>
+  <div class="hero-ambient-wash" aria-hidden="true"></div>
+  <div class="vf-wave-backdrop" aria-hidden="true">
+    <svg class="w-full h-full" preserveAspectRatio="none" viewBox="0 0 1440 900" fill="none">
+      <defs>
+        <pattern id="vfSubtleDots" width="18" height="18" patternUnits="userSpaceOnUse">
+          <circle cx="3" cy="3" r="1.4" class="vf-dots-fill" />
+        </pattern>
+        <radialGradient id="vfDotsFade" cx="85%" cy="32%" r="36%">
+          <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.9" />
+          <stop offset="100%" stop-color="#FFFFFF" stop-opacity="0" />
+        </radialGradient>
+        <mask id="vfDotsMask">
+          <rect width="1440" height="900" fill="url(#vfDotsFade)" />
+        </mask>
+      </defs>
+      <rect width="1440" height="900" fill="url(#vfSubtleDots)" mask="url(#vfDotsMask)" />
+      <path
+        class="vf-wave-back"
+        d="M0 730 C 320 660, 560 795, 920 715 C 1180 658, 1330 705, 1440 675 L 1440 900 L 0 900 Z"
+      />
+      <path
+        class="vf-wave-front"
+        d="M0 785 C 360 855, 740 735, 1120 795 C 1275 820, 1375 790, 1440 770 L 1440 900 L 0 900 Z"
+      />
+    </svg>
   </div>
 
-  <!-- Edge-less Ambient Foreground Readability Veil -->
-  <div class="foreground-scrim" aria-hidden="true"></div>
+  <!-- Top Navigation Bar -->
+  <header class="vf-header sticky top-0 z-40">
+    <div class="max-w-6xl mx-auto px-3 sm:px-6 h-14 sm:h-16 flex items-center justify-between gap-2 sm:gap-4">
 
-  <!-- Top Glassmorphic Navigation -->
-  <header class="relative z-30 sticky top-0 transition-colors duration-200"
-          style="background: var(--header-bg); border-bottom: 1px solid var(--header-border); backdrop-filter: blur(20px); -webkit-backdrop-filter: blur(20px);">
-    <div class="max-w-5xl mx-auto px-4 sm:px-6 py-3.5 flex items-center justify-between">
-      
-      <!-- Brand & Emblem -->
-      <div class="flex items-center gap-3">
-        <!-- Minimal Geometric Aperture Emblem -->
-        <div class="w-8 h-8 sm:w-9 sm:h-9 rounded-xl flex items-center justify-center font-bold text-sm shadow-xs transition-all"
-             style="background: var(--logo-bg); color: var(--logo-text); border: 1px solid var(--logo-border);">
-          <svg class="w-4 h-4 text-indigo-300 dark:text-indigo-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
-            <polygon points="12 2 2 7 12 12 22 7 12 2"></polygon>
-            <polyline points="2 17 12 22 22 17"></polyline>
-            <polyline points="2 12 12 17 22 12"></polyline>
+      <!-- Left: Brand Logo -->
+      <a
+        href="#home"
+        id="navBrandLink"
+        class="flex items-center gap-2 shrink-0 focus:outline-none"
+      >
+        <span class="vf-logo-badge w-7 h-7 sm:w-8 sm:h-8 rounded-lg flex items-center justify-center shadow-sm shrink-0">
+          <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" />
+            <path d="m9 12 2 2 4-4" />
           </svg>
-        </div>
-        <div>
-          <div class="flex items-center gap-2">
-            <h1 class="text-sm sm:text-base font-bold tracking-tight uppercase" style="color: var(--text-main);">VeriFact AI</h1>
-            <span class="text-[10px] font-mono uppercase px-2 py-0.5 rounded-full badge-indigo font-bold tracking-wide">
-              PRO V2.5
-            </span>
-          </div>
-          <p class="text-[11px] font-normal" style="color: var(--text-muted);">Multimodal Intelligence & Verification</p>
-        </div>
-      </div>
+        </span>
+        <span class="text-sm sm:text-base font-bold tracking-tight text-[var(--text-main)] whitespace-nowrap">VERIFACT AI</span>
+      </a>
 
-      <!-- Controls: Theme Toggle & Engine Status -->
-      <div class="flex items-center gap-2 sm:gap-2.5">
-        
-        <!-- White / Dark Theme Switcher Button -->
-        <button type="button" id="themeToggleBtn" onclick="toggleTheme()"
-          class="flex items-center gap-2 px-3 py-1.5 rounded-lg text-xs font-mono pill-theme hover:opacity-90 transition cursor-pointer shadow-xs active:scale-95"
-          title="Toggle Theme">
-          <span id="themeIcon" class="flex items-center justify-center">
-            <svg class="w-3.5 h-3.5 text-amber-500 transition-transform duration-300" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-              <circle cx="12" cy="12" r="4"></circle>
-              <path d="M12 2v2"></path>
-              <path d="M12 20v2"></path>
-              <path d="m4.93 4.93 1.41 1.41"></path>
-              <path d="m17.66 17.66 1.41 1.41"></path>
-              <path d="M2 12h2"></path>
-              <path d="M20 12h2"></path>
-              <path d="m6.34 17.66-1.41 1.41"></path>
-              <path d="m19.07 4.93-1.41 1.41"></path>
+      <!-- Center: Single Horizontal Navigation -->
+      <nav aria-label="Primary Navigation" class="flex items-center gap-3.5 sm:gap-8">
+        <button type="button" class="vf-nav-link active" data-nav="home" id="navHomeBtn">Home</button>
+        <button type="button" class="vf-nav-link" data-nav="history" id="navHistoryBtn">History</button>
+        <button type="button" class="vf-nav-link" data-nav="about" id="navAboutBtn">About</button>
+      </nav>
+
+      <!-- Right: Theme Switch -->
+      <div class="flex items-center gap-2 shrink-0">
+        <button
+          type="button"
+          id="themeToggleBtn"
+          class="vf-theme-switch"
+          aria-label="Toggle Light and Dark Theme"
+          title="Switch Light / Dark theme"
+        >
+          <span class="vf-theme-knob vf-theme-knob-light" aria-hidden="true">
+            <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <circle cx="12" cy="12" r="4" />
+              <path d="M12 2v2" /><path d="M12 20v2" />
+              <path d="m4.93 4.93 1.41 1.41" /><path d="m17.66 17.66 1.41 1.41" />
+              <path d="M2 12h2" /><path d="M20 12h2" />
+              <path d="m6.34 17.66-1.41 1.41" /><path d="m19.07 4.93-1.41 1.41" />
             </svg>
           </span>
-          <span id="themeLabel" class="hidden sm:inline font-semibold">Light</span>
-        </button>
-
-        <!-- Backend Status Pill (Interactive Refresh & Model Readiness Tooltip) -->
-        <button type="button" id="serverStatus" onclick="checkEngineHealth(true)"
-          class="flex items-center gap-2 px-3 py-1.5 rounded-lg text-xs font-mono pill-theme hover:opacity-90 transition cursor-pointer shadow-xs active:scale-95"
-          title="Checking backend engine status... Click to refresh">
-          <span id="statusDot" class="w-2 h-2 rounded-full bg-zinc-400 animate-pulse"></span>
-          <span id="statusText" class="hidden sm:inline">Checking Engine...</span>
-          <span class="sm:hidden font-mono text-[10px]" id="statusMobileText">Engine</span>
+          <span class="vf-theme-knob vf-theme-knob-dark" aria-hidden="true">
+            <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z" />
+            </svg>
+          </span>
         </button>
       </div>
     </div>
   </header>
 
-  <!-- Main Workspace -->
-  <main class="relative z-10 max-w-5xl w-full mx-auto px-4 sm:px-6 py-8 space-y-6 flex-grow">
-    <!-- Hero Announcement & Value Proposition -->
-    <div class="text-center sm:text-left space-y-3">
-      <!-- Eyebrow Pill Badge -->
-      <div>
-        <div class="inline-flex items-center gap-2 px-3 py-1 rounded-full text-[11px] font-mono tracking-wider uppercase badge-indigo shadow-xs">
-          <span class="w-1.5 h-1.5 rounded-full bg-indigo-500 animate-ping"></span>
-          Autonomous Fact-Checking Intelligence • Multimodal Suite
+  <!-- Main Application Shell (flex-1 anchors footer cleanly to bottom) -->
+  <main class="relative z-10 flex-1 w-full max-w-6xl mx-auto px-4 sm:px-6 pt-8 sm:pt-12 pb-12">
+
+    <!-- ============================================================
+         VIEW 1: HOME / VERIFICATION WORKSPACE
+         ============================================================ -->
+    <section id="viewHome" class="max-w-4xl mx-auto">
+
+      <!-- Clean Hero Header with Minimalist Shield Watermark -->
+      <div class="flex items-start justify-between gap-6 mb-8">
+        <div class="space-y-3 max-w-2xl">
+          <div class="vf-pill-soft-blue inline-flex items-center gap-2 px-3 py-1 rounded-full text-xs font-semibold tracking-tight">
+            <span>Fact-Checking Made Smarter</span>
+          </div>
+          <h1 class="text-3xl sm:text-5xl font-bold tracking-tight text-[var(--text-main)] leading-tight">
+            Verify a Story
+          </h1>
+          <p class="text-base sm:text-lg text-[var(--text-muted)] leading-relaxed">
+            Analyze news, claims and images using AI-powered verification.
+          </p>
+        </div>
+
+        <!-- Soft Frosted Multi-Shade Shield Watermark (matches reference layout) -->
+        <div class="hidden md:flex items-center justify-center shrink-0 pt-2 pr-2" aria-hidden="true">
+          <svg class="w-28 h-28 drop-shadow-sm" viewBox="0 0 120 120" fill="none">
+            <defs>
+              <linearGradient id="vfShieldGrad" x1="20" y1="12" x2="98" y2="110" gradientUnits="userSpaceOnUse">
+                <stop offset="0%" style="stop-color: var(--shield-stop-1)" />
+                <stop offset="100%" style="stop-color: var(--shield-stop-2)" />
+              </linearGradient>
+            </defs>
+            <path
+              d="M60 12L22 27V56C22 81.5 38.2 103.8 60 110C81.8 103.8 98 81.5 98 56V27L60 12Z"
+              fill="url(#vfShieldGrad)"
+              style="stroke: var(--shield-stroke)"
+              stroke-width="2"
+            />
+            <path
+              d="M46 59L56 69L75 49"
+              class="vf-hero-shield-check"
+              stroke-width="7"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+            />
+          </svg>
         </div>
       </div>
-      
-      <h2 class="text-3xl sm:text-4xl md:text-[2.65rem] font-extrabold tracking-tight text-metallic leading-[1.16]">
-        Truth Verification Across Language & Media
-      </h2>
-      <p class="text-sm sm:text-[15px] max-w-2xl leading-relaxed" style="color: var(--text-muted);">
-        Detect fake news, cross-reference 70,000+ verified journalistic records, verify live article URLs, and expose digital image manipulation via Error Level Analysis (ELA).
-      </p>
-    </div>
 
-    <!-- Live Telemetry Feature Overview Cards (Precision Enterprise Icons) -->
-    <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 text-xs font-mono">
-      
-      <!-- 1. NLP Core -->
-      <div class="mono-card-subtle p-4 flex flex-col justify-between hover:translate-y-[-1px] transition">
-        <div class="flex items-center justify-between">
-          <span class="text-[10px] uppercase tracking-wider font-bold" style="color: var(--text-subtle);">NLP Core</span>
-          <div class="w-7 h-7 rounded-lg flex items-center justify-center badge-indigo shadow-2xs">
-            <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-              <circle cx="12" cy="12" r="10"></circle>
-              <line x1="2" y1="12" x2="22" y2="12"></line>
-              <path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"></path>
+      <!-- Unified Multimodal Input Card -->
+      <div class="vf-card p-4 sm:p-6">
+
+        <!-- Modality Tab Selector + Live Language Indicator -->
+        <div class="flex flex-wrap items-center justify-between gap-3 pb-4 mb-5 border-b border-[var(--card-border)]">
+          <div class="flex flex-wrap items-center gap-2" role="tablist" aria-label="Verification Input Modes">
+            <button
+              type="button"
+              role="tab"
+              aria-selected="true"
+              data-tab="text"
+              id="tabBtnText"
+              class="vf-tab-btn active"
+            >
+              <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M4 7V4h16v3" />
+                <path d="M9 20h6" />
+                <path d="M12 4v16" />
+              </svg>
+              <span>Text / Headline</span>
+            </button>
+
+            <button
+              type="button"
+              role="tab"
+              aria-selected="false"
+              data-tab="url"
+              id="tabBtnUrl"
+              class="vf-tab-btn"
+            >
+              <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71" />
+                <path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71" />
+              </svg>
+              <span>Article URL</span>
+            </button>
+
+            <button
+              type="button"
+              role="tab"
+              aria-selected="false"
+              data-tab="image"
+              id="tabBtnImage"
+              class="vf-tab-btn"
+            >
+              <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <rect width="18" height="18" x="3" y="3" rx="2" ry="2" />
+                <circle cx="9" cy="9" r="2" />
+                <path d="m21 15-3.086-3.086a2 2 0 0 0-2.828 0L6 21" />
+              </svg>
+              <span>Image Forensics (ELA)</span>
+            </button>
+          </div>
+
+          <div
+            id="detectedLangPill"
+            class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-[var(--bg-subtle)] border border-[var(--card-border)] text-xs font-medium text-[var(--text-secondary)]"
+          >
+            <svg class="w-3.5 h-3.5 text-[var(--text-muted)]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <circle cx="12" cy="12" r="10" />
+              <path d="M12 2a14.5 14.5 0 0 0 0 20 14.5 14.5 0 0 0 0-20" />
+              <path d="M2 12h20" />
             </svg>
+            <span id="detectedLangText">Language: Auto (EN / BN)</span>
           </div>
         </div>
-        <div class="mt-3 font-bold text-sm sm:text-[15px]" style="color: var(--text-main);">Bangla & English</div>
-        <span class="text-[11px] mt-0.5" style="color: var(--text-muted);">Bilingual TF-IDF + Classifier</span>
-      </div>
 
-      <!-- 2. Ground Truth -->
-      <div class="mono-card-subtle p-4 flex flex-col justify-between hover:translate-y-[-1px] transition">
-        <div class="flex items-center justify-between">
-          <span class="text-[10px] uppercase tracking-wider font-bold" style="color: var(--text-subtle);">Ground Truth</span>
-          <div class="w-7 h-7 rounded-lg flex items-center justify-center badge-emerald shadow-2xs">
-            <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-              <path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"></path>
-              <path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"></path>
-            </svg>
+        <!-- PANEL 1: TEXT / HEADLINE VERIFICATION -->
+        <div id="panelText" class="space-y-4">
+          <div class="relative">
+            <label for="textClaimInput" class="sr-only">News headline or claim</label>
+            <textarea
+              id="textClaimInput"
+              rows="6"
+              maxlength="10000"
+              placeholder="Paste a news headline or claim here..."
+              class="vf-input w-full px-4 py-3.5 text-sm sm:text-base leading-relaxed resize-y"
+            ></textarea>
+            <div class="flex items-center justify-between mt-2 text-xs text-[var(--text-muted)]">
+              <span id="textCharCounter">0 characters</span>
+              <span>Tip: Press Ctrl + Enter to analyze</span>
+            </div>
+          </div>
+
+          <div class="flex flex-wrap items-center justify-between gap-3 pt-1">
+            <div class="flex flex-wrap items-center gap-2">
+              <span class="text-xs font-medium text-[var(--text-muted)]">Sample claims:</span>
+              <button
+                type="button"
+                class="sample-claim-btn px-2.5 py-1 rounded-md bg-[var(--bg-subtle)] border border-[var(--card-border)] text-xs font-medium text-[var(--text-secondary)] hover:text-[var(--text-main)] hover:border-[var(--text-subtle)] transition-colors"
+                data-sample-text="NASA confirms discovery of water molecules on the sunlit surface of the Moon using the SOFIA airborne observatory."
+              >
+                NASA Moon Water
+              </button>
+              <button
+                type="button"
+                class="sample-claim-btn px-2.5 py-1 rounded-md bg-[var(--bg-subtle)] border border-[var(--card-border)] text-xs font-medium text-[var(--text-secondary)] hover:text-[var(--text-main)] hover:border-[var(--text-subtle)] transition-colors"
+                data-sample-text="পদ্মা সেতুতে আজ থেকে সকল মোটরসাইকেল চলাচল সম্পূর্ণ বিনামূল্যে উন্মুক্ত ঘোষণা করেছে বাংলাদেশ সেতু কর্তৃপক্ষ।"
+              >
+                বাংলা স্যাম্পল
+              </button>
+              <button
+                type="button"
+                id="clearTextBtn"
+                class="px-2.5 py-1 rounded-md text-xs font-medium text-[var(--text-muted)] hover:text-[var(--text-main)] transition-colors"
+              >
+                Clear
+              </button>
+            </div>
+
+            <button
+              type="button"
+              id="analyzeTextBtn"
+              class="vf-btn-primary inline-flex items-center justify-center gap-2 px-5 py-2.5 text-sm"
+            >
+              <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <circle cx="11" cy="11" r="8" />
+                <path d="m21 21-4.3-4.3" />
+              </svg>
+              <span>Analyze Claim</span>
+            </button>
           </div>
         </div>
-        <div class="mt-3 font-bold text-sm sm:text-[15px]" style="color: var(--text-main);">70,000+ Articles</div>
-        <span class="text-[11px] mt-0.5" style="color: var(--text-muted);">Indexed Hybrid Retriever</span>
-      </div>
 
-      <!-- 3. Vision Forensics -->
-      <div class="mono-card-subtle p-4 flex flex-col justify-between hover:translate-y-[-1px] transition">
-        <div class="flex items-center justify-between">
-          <span class="text-[10px] uppercase tracking-wider font-bold" style="color: var(--text-subtle);">Vision Forensics</span>
-          <div class="w-7 h-7 rounded-lg flex items-center justify-center badge-violet shadow-2xs">
-            <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-              <path d="M2 12s3-7 10-7 10 7 10 7-3 7-10 7-10-7-10-7Z"></path>
-              <circle cx="12" cy="12" r="3"></circle>
-            </svg>
+        <!-- PANEL 2: ARTICLE URL VERIFICATION -->
+        <div id="panelUrl" class="hidden space-y-4">
+          <div class="space-y-2">
+            <label for="urlInput" class="block text-sm font-medium text-[var(--text-secondary)]">
+              News Article URL (HTTP / HTTPS)
+            </label>
+            <div class="flex flex-col sm:flex-row gap-2.5">
+              <input
+                id="urlInput"
+                type="url"
+                placeholder="https://example.com/news/article-title"
+                class="vf-input flex-1 px-4 py-2.5 text-sm sm:text-base"
+              />
+              <button
+                type="button"
+                id="clearUrlBtn"
+                class="vf-btn-secondary px-3.5 py-2.5 text-sm shrink-0"
+              >
+                Clear
+              </button>
+            </div>
+            <p id="urlValidationMsg" class="text-xs text-[var(--text-muted)]">
+              Public article URLs only. Private, loopback, and local network addresses are blocked for security.
+            </p>
+          </div>
+
+          <!-- Extracted Preview Box (populated when Preview Article clicked) -->
+          <div id="urlPreviewCard" class="hidden vf-card-subtle p-4 space-y-2">
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <span class="vf-pill-soft-blue px-2 py-0.5 rounded text-xs font-semibold">Extracted Preview</span>
+              <span id="urlPreviewMeta" class="text-xs text-[var(--text-muted)]"></span>
+            </div>
+            <h3 id="urlPreviewTitle" class="text-base font-semibold text-[var(--text-main)]"></h3>
+            <p id="urlPreviewSummary" class="text-sm text-[var(--text-secondary)] leading-relaxed"></p>
+          </div>
+
+          <div class="flex flex-wrap items-center justify-between gap-3 pt-1">
+            <div class="flex flex-wrap items-center gap-2">
+              <span class="text-xs font-medium text-[var(--text-muted)]">Sample URL:</span>
+              <button
+                type="button"
+                class="sample-url-btn px-2.5 py-1 rounded-md bg-[var(--bg-subtle)] border border-[var(--card-border)] text-xs font-medium text-[var(--text-secondary)] hover:text-[var(--text-main)] transition-colors"
+                data-sample-url="https://www.bbc.com/news"
+              >
+                bbc.com/news
+              </button>
+            </div>
+
+            <div class="flex flex-wrap items-center gap-2.5">
+              <button
+                type="button"
+                id="previewUrlBtn"
+                class="vf-btn-secondary inline-flex items-center justify-center gap-1.5 px-4 py-2.5 text-sm"
+              >
+                <span>Extract Preview</span>
+              </button>
+              <button
+                type="button"
+                id="analyzeUrlBtn"
+                class="vf-btn-primary inline-flex items-center justify-center gap-2 px-5 py-2.5 text-sm"
+              >
+                <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <circle cx="11" cy="11" r="8" />
+                  <path d="m21 21-4.3-4.3" />
+                </svg>
+                <span>Analyze Article</span>
+              </button>
+            </div>
           </div>
         </div>
-        <div class="mt-3 font-bold text-sm sm:text-[15px]" style="color: var(--text-main);">ELA Spectrum</div>
-        <span class="text-[11px] mt-0.5" style="color: var(--text-muted);">Resave compression anomaly</span>
-      </div>
 
-      <!-- 4. Security -->
-      <div class="mono-card-subtle p-4 flex flex-col justify-between hover:translate-y-[-1px] transition">
-        <div class="flex items-center justify-between">
-          <span class="text-[10px] uppercase tracking-wider font-bold" style="color: var(--text-subtle);">Security</span>
-          <div class="w-7 h-7 rounded-lg flex items-center justify-center badge-sky shadow-2xs">
-            <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-              <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"></path>
-              <path d="m9 12 2 2 4-4"></path>
-            </svg>
-          </div>
-        </div>
-        <div class="mt-3 font-bold text-sm sm:text-[15px]" style="color: var(--text-main);">SSRF Guard</div>
-        <span class="text-[11px] mt-0.5" style="color: var(--text-muted);">Private IP & loopback block</span>
-      </div>
-    </div>
-
-    <!-- Primary Input Workspace Card -->
-    <section class="mono-card p-6 sm:p-7 space-y-6">
-      
-      <!-- Top Row: Card Title & Language Toggle -->
-      <div class="flex flex-wrap items-center justify-between gap-4 border-b pb-5" style="border-color: var(--card-border);">
-        <div>
-          <h3 class="text-base sm:text-lg font-bold tracking-tight" style="color: var(--text-main);">Input Workspace</h3>
-          <p class="text-xs mt-0.5 font-normal" style="color: var(--text-muted);">Select input modality and enter your material for assessment.</p>
-        </div>
-
-        <!-- Autonomous Language Detection Indicator (Zero Manual Switching Required) -->
-        <div id="langSelector" aria-live="polite" class="inline-flex items-center gap-2 px-3 py-1.5 rounded-lg text-xs font-mono badge-indigo shadow-2xs transition-all duration-200"
-             title="Automatically detects English and বাংলা from your text or article URL">
-          <svg class="w-3.5 h-3.5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-            <circle cx="12" cy="12" r="10"></circle>
-            <line x1="2" y1="12" x2="22" y2="12"></line>
-            <path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"></path>
-          </svg>
-          <span id="langAutoDot" class="w-1.5 h-1.5 rounded-full bg-indigo-500 animate-pulse"></span>
-          <span id="langAutoText" class="font-semibold">Auto-Detect: EN / বাংলা</span>
-        </div>
-      </div>
-
-      <!-- Segmented Modality Tabs with Refined SVG Icons & Accessibility Roles -->
-      <div role="tablist" aria-label="Verification Input Modes" class="inline-flex rounded-xl p-1 gap-1 flex-wrap sm:flex-nowrap" style="background: var(--tab-bar-bg); border: 1px solid var(--card-border);">
-        <button type="button" role="tab" id="tabText" aria-selected="true" aria-controls="textInputContainer" onclick="setInputMode('text')"
-          class="flex items-center gap-2 px-3.5 py-1.5 rounded-lg text-xs font-semibold transition cursor-pointer"
-          style="background: var(--tab-active-bg); color: var(--tab-active-text); box-shadow: var(--tab-active-shadow);">
-          <svg class="w-3.5 h-3.5 text-indigo-600 dark:text-indigo-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-            <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path>
-            <polyline points="14 2 14 8 20 8"></polyline>
-            <line x1="16" y1="13" x2="8" y2="13"></line>
-            <line x1="16" y1="17" x2="8" y2="17"></line>
-            <polyline points="10 9 9 9 8 9"></polyline>
-          </svg>
-          <span>Raw Text / Headline</span>
-        </button>
-
-        <button type="button" role="tab" id="tabUrl" aria-selected="false" aria-controls="urlInputContainer" onclick="setInputMode('url')"
-          class="flex items-center gap-2 px-3.5 py-1.5 rounded-lg text-xs font-semibold transition cursor-pointer"
-          style="color: var(--tab-inactive-text); background: transparent;">
-          <svg class="w-3.5 h-3.5 text-sky-600 dark:text-sky-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-            <path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"></path>
-            <path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"></path>
-          </svg>
-          <span>Article URL</span>
-        </button>
-
-        <button type="button" role="tab" id="tabImage" aria-selected="false" aria-controls="imageInputContainer" onclick="setInputMode('image')"
-          class="flex items-center gap-2 px-3.5 py-1.5 rounded-lg text-xs font-semibold transition cursor-pointer"
-          style="color: var(--tab-inactive-text); background: transparent;">
-          <svg class="w-3.5 h-3.5 text-violet-600 dark:text-violet-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-            <rect x="3" y="3" width="18" height="18" rx="2" ry="2"></rect>
-            <circle cx="8.5" cy="8.5" r="1.5"></circle>
-            <polyline points="21 15 16 10 5 21"></polyline>
-          </svg>
-          <span>Image Forensics (ELA)</span>
-        </button>
-      </div>
-
-      <!-- Modality 1: Raw Text Input -->
-      <div id="textInputContainer" role="tabpanel" aria-labelledby="tabText" class="space-y-2">
-        <div class="relative">
-          <textarea id="newsInput" rows="5"
-            oninput="handleTextInput()"
-            placeholder="Paste any English or বাংলা news headline, claim, or article paragraph — language is detected automatically..."
-            class="mono-input w-full rounded-xl p-4 text-sm outline-none resize-y font-normal leading-relaxed min-h-[140px]"></textarea>
-          
-          <!-- Character & Shortcut HUD -->
-          <div class="absolute bottom-3 right-3 flex items-center gap-2 pointer-events-none">
-            <span id="charCount" class="text-[10px] font-mono px-2 py-0.5 rounded pill-theme opacity-85">0 chars</span>
-            <span class="text-[10px] font-mono px-2 py-0.5 rounded badge-indigo opacity-90 hidden sm:inline-flex items-center gap-1">
-              <span>Ctrl + Enter</span>
-              <svg class="w-2.5 h-2.5 opacity-80" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                <polyline points="9 10 4 15 9 20"></polyline>
-                <path d="M20 4v7a4 4 0 0 1-4 4H4"></path>
+        <!-- PANEL 3: IMAGE FORENSICS (ELA) -->
+        <div id="panelImage" class="hidden space-y-4">
+          <div
+            id="imageDropzone"
+            tabindex="0"
+            role="button"
+            aria-label="Upload image for Error Level Analysis"
+            class="vf-dropzone p-8 text-center cursor-pointer flex flex-col items-center justify-center gap-3"
+          >
+            <input
+              type="file"
+              id="imageFileInput"
+              accept=".jpg,.jpeg,.png,.webp,image/jpeg,image/png,image/webp"
+              class="hidden"
+            />
+            <span class="w-11 h-11 rounded-full bg-[var(--card-bg)] border border-[var(--card-border)] flex items-center justify-center text-[var(--text-main)] shadow-sm">
+              <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
+                <polyline points="17 8 12 3 7 8" />
+                <line x1="12" y1="3" x2="12" y2="15" />
               </svg>
             </span>
-          </div>
-        </div>
-      </div>
-
-      <!-- Modality 2: Article URL Input -->
-      <div id="urlInputContainer" role="tabpanel" aria-labelledby="tabUrl" class="hidden space-y-2.5">
-        <div class="relative">
-          <input id="newsUrlInput" type="url"
-            oninput="handleUrlInput()"
-            onkeydown="if (event.key === 'Enter') { event.preventDefault(); verifyNews(); }"
-            placeholder="Paste any English or বাংলা news article URL (e.g., https://www.bbc.com/news/...)"
-            class="mono-input w-full rounded-xl px-4 py-3.5 text-sm outline-none pl-11" />
-          <div class="absolute left-4 top-1/2 -translate-y-1/2 pointer-events-none text-sky-500">
-            <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
-              <circle cx="12" cy="12" r="10"></circle>
-              <line x1="2" y1="12" x2="22" y2="12"></line>
-              <path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"></path>
-            </svg>
-          </div>
-        </div>
-        <div id="urlValidationHint" class="flex items-center gap-2 text-[11px] font-mono" style="color: var(--text-muted);">
-          <span class="w-1.5 h-1.5 rounded-full bg-sky-500"></span>
-          <span>Scrapes text directly with SSRF protection against loopback/internal hosts.</span>
-        </div>
-      </div>
-
-      <!-- Modality 3: Image Forensics Input -->
-      <div id="imageInputContainer" role="tabpanel" aria-labelledby="tabImage" class="hidden space-y-4">
-        <div id="imageDropzone" class="mono-card-subtle p-6 border-2 border-dashed rounded-xl text-center space-y-3 cursor-pointer select-none transition hover:border-violet-400/60" style="border-color: rgba(139, 92, 246, 0.35);">
-          <div class="w-11 h-11 mx-auto rounded-full flex items-center justify-center badge-violet shadow-2xs">
-            <svg class="w-5 h-5 text-violet-600 dark:text-violet-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-              <rect x="3" y="3" width="18" height="18" rx="2" ry="2"></rect>
-              <circle cx="8.5" cy="8.5" r="1.5"></circle>
-              <polyline points="21 15 16 10 5 21"></polyline>
-            </svg>
-          </div>
-          <div>
-            <div class="text-xs font-bold" style="color: var(--text-main);">Upload Image for Error Level Analysis</div>
-            <p class="text-[11px] font-mono mt-0.5 text-violet-600/80 dark:text-violet-400/80">JPEG, PNG, WebP, AVIF up to 5 MB • Click, Drop, or Paste (Ctrl+V)</p>
-          </div>
-          <input id="imageFileInput" type="file" accept="image/jpeg,image/jpg,image/png,image/webp,image/avif"
-            onchange="previewSelectedImage()"
-            class="block w-full text-xs file:mr-4 file:py-2 file:px-4 file:rounded-xl file:border-0 file:text-xs file:font-semibold file:cursor-pointer cursor-pointer mono-input rounded-xl p-2.5"
-            style="color: var(--text-secondary);" />
-        </div>
-
-        <div id="imagePreviewWrapper" class="hidden pt-1 space-y-3">
-          <div class="flex flex-wrap items-center justify-between gap-2">
-            <div class="flex items-center gap-2">
-              <span class="text-[11px] font-mono uppercase tracking-wider text-violet-600 dark:text-violet-400 font-bold">Forensic Preview:</span>
-              <span id="imageFileInfo" class="text-xs font-mono" style="color: var(--text-muted);"></span>
+            <div class="space-y-1">
+              <p class="text-sm font-semibold text-[var(--text-main)]">
+                Drag and drop an image here, or click to select
+              </p>
+              <p class="text-xs text-[var(--text-muted)]">
+                Supports JPG, JPEG, PNG, and WEBP up to 5 MB (Ctrl + V clipboard paste also supported)
+              </p>
             </div>
-            <div class="flex items-center gap-3">
-              <label for="elaQualityRange" class="inline-flex items-center gap-2 text-[11px] font-mono" style="color: var(--text-muted);">
-                <span>Recompress Quality:</span>
-                <input id="elaQualityRange" type="range" min="50" max="98" value="90" oninput="handleElaQualityChange()" class="w-20 ela-slider cursor-pointer" />
-                <span id="elaQualityValue" class="font-bold text-violet-600 dark:text-violet-400 w-8">90%</span>
+          </div>
+
+          <!-- Selected File Preview & Quality Settings -->
+          <div id="imagePreviewCard" class="hidden vf-card-subtle p-4 space-y-4">
+            <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+              <div class="flex items-center gap-3.5 min-w-0">
+                <img
+                  id="imagePreviewThumb"
+                  src=""
+                  alt="Selected upload preview"
+                  class="w-16 h-16 rounded-lg object-cover border border-[var(--card-border)] bg-[var(--card-bg)] shrink-0"
+                />
+                <div class="min-w-0 space-y-0.5">
+                  <p id="imagePreviewName" class="text-sm font-semibold text-[var(--text-main)] truncate"></p>
+                  <p id="imagePreviewMeta" class="text-xs text-[var(--text-muted)]"></p>
+                </div>
+              </div>
+
+              <div class="flex items-center gap-2 shrink-0">
+                <button type="button" id="replaceImageBtn" class="vf-btn-secondary px-3 py-1.5 text-xs">
+                  Replace
+                </button>
+                <button type="button" id="removeImageBtn" class="vf-btn-secondary px-3 py-1.5 text-xs">
+                  Remove
+                </button>
+              </div>
+            </div>
+
+            <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pt-2 border-t border-[var(--card-border)]">
+              <label for="elaQualitySlider" class="flex items-center gap-3 text-xs font-medium text-[var(--text-secondary)]">
+                <span>ELA Recompression Quality:</span>
+                <input
+                  id="elaQualitySlider"
+                  type="range"
+                  min="50"
+                  max="98"
+                  value="90"
+                  class="ela-slider w-28"
+                />
+                <span id="elaQualityValue" class="font-code font-semibold text-[var(--text-main)]">90%</span>
               </label>
-              <button type="button" onclick="clearImagePreview()" class="text-xs font-mono hover:underline cursor-pointer text-rose-500 font-medium">Remove Image</button>
-            </div>
-          </div>
 
-          <!-- Dual Comparison Grid: Original Image + Live ELA Difference Spectrum -->
-          <div class="grid grid-cols-1 md:grid-cols-2 gap-3">
-            <div class="p-3 rounded-xl mono-card-subtle flex flex-col items-center space-y-1.5">
-              <span class="text-[10px] font-mono uppercase tracking-wider font-semibold" style="color: var(--text-subtle);">Original Frame</span>
-              <img id="imagePreview" src="" alt="Selected preview" class="max-h-60 rounded-lg object-contain mx-auto" />
-            </div>
-            <div class="p-3 rounded-xl mono-card-subtle flex flex-col items-center space-y-1.5">
-              <span class="text-[10px] font-mono uppercase tracking-wider font-semibold text-violet-600 dark:text-violet-400">ELA Error Difference Spectrum (10x)</span>
-              <canvas id="elaHeatmapCanvas" class="max-h-60 max-w-full rounded-lg object-contain mx-auto bg-slate-950/90"></canvas>
-              <span id="elaCanvasNote" class="text-[10px] font-mono" style="color: var(--text-muted);">Brighter zones indicate higher JPEG error variance</span>
+              <button
+                type="button"
+                id="analyzeImageBtn"
+                class="vf-btn-primary inline-flex items-center justify-center gap-2 px-5 py-2.5 text-sm"
+              >
+                <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <circle cx="11" cy="11" r="8" />
+                  <path d="m21 21-4.3-4.3" />
+                </svg>
+                <span>Analyze Image</span>
+              </button>
             </div>
           </div>
         </div>
-      </div>
 
-      <!-- Action Footer: Quick Samples & Submit Button -->
-      <div class="flex flex-wrap items-center justify-between gap-4 pt-3.5 border-t" style="border-color: var(--card-border);">
-        <div id="sampleControls" class="flex flex-wrap items-center gap-2 text-xs">
-          <span id="sampleLabel" class="font-mono text-[11px]" style="color: var(--text-muted);">Samples:</span>
-          <button type="button" id="sampleEnBtn" onclick="loadSample('en')" class="inline-flex items-center gap-1.5 px-3 py-1 rounded-lg pill-theme hover:badge-indigo text-xs transition cursor-pointer shadow-2xs">
-            <svg class="w-3 h-3 text-indigo-500 dark:text-indigo-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"></circle><path d="M12 2a14.5 14.5 0 0 0 0 20 14.5 14.5 0 0 0 0-20"></path><path d="M2 12h20"></path></svg>
-            <span>NASA Moon Ice</span>
-          </button>
-          <button type="button" id="sampleBnBtn" onclick="loadSample('bn')" class="inline-flex items-center gap-1.5 px-3 py-1 rounded-lg pill-theme hover:badge-emerald text-xs transition cursor-pointer shadow-2xs">
-            <svg class="w-3 h-3 text-emerald-600 dark:text-emerald-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="3" y1="21" x2="21" y2="21"></line><line x1="3" y1="10" x2="21" y2="10"></line><polyline points="5 6 12 3 19 6"></polyline><line x1="4" y1="10" x2="4" y2="21"></line><line x1="20" y1="10" x2="20" y2="21"></line><line x1="8" y1="14" x2="8" y2="17"></line><line x1="12" y1="14" x2="12" y2="17"></line><line x1="16" y1="14" x2="16" y2="17"></line></svg>
-            <span>বাংলাদেশ ব্যাংক</span>
-          </button>
-          <button type="button" id="sampleUrlBtn" onclick="loadUrlSample()" class="hidden inline-flex items-center gap-1.5 px-3 py-1 rounded-lg pill-theme hover:badge-sky text-xs transition cursor-pointer shadow-2xs">
-            <svg class="w-3 h-3 text-sky-500 dark:text-sky-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"></path><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"></path></svg>
-            <span>BBC Article Sample</span>
-          </button>
-          <button type="button" onclick="clearAll()" class="inline-flex items-center gap-1 px-3 py-1 rounded-lg hover:underline transition text-xs font-mono cursor-pointer" style="color: var(--text-muted);">
-            <svg class="w-3 h-3 opacity-70" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"></path><path d="M3 3v5h5"></path></svg>
-            <span>Clear</span>
+        <!-- Inline Loading State -->
+        <div id="homeLoadingBox" class="hidden mt-5 vf-card-subtle p-4 flex items-center gap-3">
+          <span class="w-5 h-5 rounded-full border-2 border-[var(--card-border)] border-t-[var(--text-main)] animate-spin shrink-0" aria-hidden="true"></span>
+          <div class="text-sm">
+            <p id="homeLoadingTitle" class="font-medium text-[var(--text-main)]">Running verification analysis...</p>
+            <p id="homeLoadingSub" class="text-xs text-[var(--text-muted)]">Querying model inference and evidence sources.</p>
+          </div>
+        </div>
+
+        <!-- Inline Error Alert -->
+        <div id="homeErrorBox" class="hidden mt-5 rounded-xl border border-red-200 dark:border-red-900/50 bg-red-50/80 dark:bg-red-950/30 p-4 flex items-start justify-between gap-3" role="alert">
+          <div class="flex items-start gap-2.5 text-sm text-red-800 dark:text-red-300">
+            <svg class="w-4 h-4 mt-0.5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <circle cx="12" cy="12" r="10" />
+              <line x1="12" y1="8" x2="12" y2="12" />
+              <line x1="12" y1="16" x2="12.01" y2="16" />
+            </svg>
+            <div>
+              <p class="font-semibold">Verification Error</p>
+              <p id="homeErrorMsg" class="text-xs mt-0.5 leading-relaxed"></p>
+            </div>
+          </div>
+          <button type="button" id="dismissErrorBtn" class="text-xs font-medium text-red-700 dark:text-red-300 hover:underline shrink-0">
+            Dismiss
           </button>
         </div>
 
-        <!-- Primary Verify CTA Button -->
-        <button id="verifyBtn" onclick="verifyNews()"
-          class="btn-luxury px-6 py-2.5 rounded-xl font-bold text-xs flex items-center justify-center gap-2 cursor-pointer shadow-sm active:scale-98">
-          <span id="btnLabel">Analyze & Verify Claim</span>
-          <svg id="btnSpinner" class="hidden w-4 h-4 animate-spin text-current" fill="none" viewBox="0 0 24 24">
-            <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
-            <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8v8H4z"></path>
-          </svg>
-        </button>
       </div>
     </section>
 
-    <!-- Error Alert Box -->
-    <div id="errorBox" role="alert" aria-live="polite" class="hidden rounded-xl p-4 text-xs font-mono shadow-xs border border-rose-200 dark:border-rose-900/60 bg-rose-50/90 dark:bg-rose-950/40 text-rose-700 dark:text-rose-300 flex items-start justify-between gap-3"></div>
 
-    <!-- Results Section -->
-    <section id="resultSection" aria-live="polite" class="hidden space-y-5">
-      
-      <div class="grid grid-cols-1 md:grid-cols-3 gap-5">
+    <!-- ============================================================
+         VIEW 2: VERIFICATION RESULT REPORT
+         ============================================================ -->
+    <section id="viewResult" class="hidden max-w-4xl mx-auto space-y-5">
 
-        <!-- Verdict Card -->
-        <div id="verdictCard" class="mono-card p-6 flex flex-col justify-between" style="border-left: 4px solid var(--verdict-border);">
-          <div>
-            <div class="flex items-center justify-between">
-              <span class="text-[10px] uppercase tracking-widest font-mono font-bold" style="color: var(--text-subtle);">Prediction Verdict</span>
-              <span id="langBadge" class="text-[10px] font-mono px-2.5 py-0.5 rounded-full badge-indigo font-bold">English</span>
-            </div>
-            
-            <h3 id="verdictTitle" class="text-2xl font-black mt-3.5 tracking-tight" style="color: var(--text-main);">REAL</h3>
-            <p id="verdictSubtitle" class="text-xs mt-1 font-mono" style="color: var(--text-muted);">Classification & Retrieval Assessment</p>
-          </div>
+      <!-- Top Back Navigation & Metadata Strip -->
+      <div class="flex flex-wrap items-center justify-between gap-3">
+        <button
+          type="button"
+          id="resultBackHomeBtn"
+          class="vf-btn-secondary inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-medium"
+        >
+          <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="m15 18-6-6 6-6" />
+          </svg>
+          <span>Back to Home</span>
+        </button>
 
-          <div class="mt-8 space-y-2.5">
-            <div class="flex justify-between text-xs font-mono">
-              <span style="color: var(--text-muted);">Confidence Score</span>
-              <span id="confidenceText" class="font-bold text-sm" style="color: var(--text-main);">0%</span>
-            </div>
-            <div class="w-full h-2 rounded-full overflow-hidden p-[1px]" style="background: var(--progress-track); border: 1px solid var(--card-border);">
-              <div id="confidenceBar" class="h-full rounded-full transition-all duration-700"
-                   style="width: 0%; background: var(--progress-bar); box-shadow: var(--progress-shadow);"></div>
-            </div>
-            <p id="confidenceLevel" class="text-[10px] font-mono mt-1" style="color: var(--text-muted);">High Empirical Correlation</p>
-          </div>
-        </div>
-
-        <!-- Evidence / Forensics Card -->
-        <div class="mono-card p-6 md:col-span-2 flex flex-col justify-between space-y-4">
-          <div>
-            <div class="flex items-center justify-between gap-2 border-b pb-3" style="border-color: var(--card-border);">
-              <span id="evidenceHeading" class="text-xs uppercase tracking-wider font-mono font-semibold" style="color: var(--text-main);">
-                Hybrid Fact Retrieval & Pattern Analysis
-              </span>
-              <span id="sourceBadge" class="text-[11px] font-mono px-2.5 py-0.5 rounded-full badge-indigo font-bold">
-                Ground-Truth Match
-              </span>
-            </div>
-
-            <!-- Matches & Patterns Container -->
-            <div id="matchesContainer" class="mt-4 space-y-3 text-sm leading-relaxed" style="color: var(--text-main);"></div>
-          </div>
-
-          <!-- Reference Sources Links -->
-          <div id="linksContainer" class="hidden pt-3 border-t space-y-2" style="border-color: var(--card-border);">
-            <span class="text-xs font-mono uppercase text-sky-600 dark:text-sky-400 font-semibold">Verified Ground Truth Sources:</span>
-            <ul id="linksList" class="space-y-1.5 text-xs underline font-mono" style="color: var(--text-main);"></ul>
-          </div>
+        <div class="flex items-center gap-3 text-xs text-[var(--text-muted)]">
+          <span id="resTypeBadge" class="px-2.5 py-1 rounded-md bg-[var(--bg-muted)] text-[var(--text-secondary)] font-medium uppercase tracking-wide"></span>
+          <span id="resTimestamp"></span>
         </div>
       </div>
 
-      <!-- Raw API Response Accordion -->
-      <details class="mono-card p-5 text-xs transition" style="color: var(--text-muted);">
-        <summary class="cursor-pointer font-mono font-medium select-none hover:opacity-80 transition flex items-center justify-between" style="color: var(--text-main);">
-          <span>View Complete JSON Engine Telemetry</span>
-          <button type="button" onclick="copyJsonPayload(event)" class="inline-flex items-center gap-1.5 text-[11px] font-mono px-2.5 py-1 rounded-md badge-indigo hover:opacity-85 cursor-pointer shadow-2xs">
-            <svg id="copyJsonIcon" class="w-3 h-3" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="14" height="14" x="8" y="8" rx="2" ry="2"></rect><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"></path></svg>
-            <span id="copyJsonBtnText">Copy JSON</span>
+      <!-- Unified Verification Report Card (Matches Reference Result Layout) -->
+      <div class="vf-card p-5 sm:p-6 space-y-5">
+
+        <!-- A. Verdict Header -->
+        <div class="space-y-4">
+          <div class="inline-flex items-center gap-2 px-2.5 py-0.5 rounded-md bg-[var(--bg-muted)] text-xs font-medium text-[var(--text-secondary)]">
+            <span>Verification Result</span>
+          </div>
+
+          <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-5">
+            <!-- Verdict Status & Predicted Class -->
+            <div class="flex items-start sm:items-center gap-4">
+              <div id="resVerdictIconWrap" class="w-14 h-14 rounded-full flex items-center justify-center shrink-0">
+                <span id="resVerdictIconSvg"></span>
+              </div>
+              <div class="space-y-1">
+                <div class="flex flex-wrap items-center gap-2.5">
+                  <h2 id="resVerdictLabel" class="text-2xl sm:text-3xl font-bold tracking-tight"></h2>
+                  <span id="resPredictedClassBadge" class="px-2.5 py-0.5 rounded-full text-xs font-semibold"></span>
+                </div>
+                <p id="resVerdictSubtitle" class="text-sm text-[var(--text-secondary)] leading-relaxed"></p>
+              </div>
+            </div>
+
+            <!-- Confidence Score Box -->
+            <div class="vf-card-subtle px-5 py-3.5 text-left sm:text-right shrink-0 min-w-[160px]">
+              <p class="text-xs font-medium text-[var(--text-muted)]">Confidence Score</p>
+              <p id="resConfidenceValue" class="text-2xl sm:text-3xl font-bold tracking-tight text-[var(--text-main)] mt-0.5"></p>
+              <p id="resConfidenceNote" class="text-[11px] text-[var(--text-muted)] mt-0.5"></p>
+            </div>
+          </div>
+
+          <!-- Submitted Content Display -->
+          <div class="vf-card-subtle p-4 space-y-1.5">
+            <div class="flex flex-wrap items-center justify-between gap-2 text-xs text-[var(--text-muted)]">
+              <span class="font-medium">Submitted Content</span>
+              <span id="resDetectedLanguage" class="font-medium text-[var(--text-secondary)]"></span>
+            </div>
+            <p id="resSubmittedContent" class="text-sm sm:text-base font-medium text-[var(--text-main)] leading-relaxed break-words"></p>
+            <div id="resKeywordsWrap" class="hidden flex flex-wrap items-center gap-1.5 pt-1"></div>
+          </div>
+        </div>
+
+        <!-- B. Evidence Overview + Key Insights / AI Explanation -->
+        <div id="resEvidenceInsightsRow" class="grid grid-cols-1 lg:grid-cols-12 gap-4">
+
+          <!-- Evidence Overview (3 Stat Tiles) -->
+          <div class="lg:col-span-6 vf-card-subtle p-4 space-y-3">
+            <h3 class="text-sm font-semibold text-[var(--text-main)]">Evidence Overview</h3>
+            <div class="grid grid-cols-3 gap-2.5">
+              <div class="vf-tile-support rounded-lg p-3 text-center space-y-1.5">
+                <span class="inline-flex items-center justify-center w-6 h-6 rounded-full bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-400">
+                  <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" />
+                    <polyline points="14 2 14 8 20 8" />
+                  </svg>
+                </span>
+                <p id="resSupportingCount" class="text-xl font-bold text-[var(--text-main)]">0</p>
+                <p class="text-[11px] text-[var(--text-muted)] leading-tight">Supporting Sources</p>
+              </div>
+
+              <div class="vf-tile-contradict rounded-lg p-3 text-center space-y-1.5">
+                <span class="inline-flex items-center justify-center w-6 h-6 rounded-full bg-red-50 dark:bg-red-950/40 text-red-700 dark:text-red-400">
+                  <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <circle cx="12" cy="12" r="10" />
+                    <path d="m15 9-6 6" /><path d="m9 9 6 6" />
+                  </svg>
+                </span>
+                <p id="resContradictingCount" class="text-xl font-bold text-[var(--text-main)]">0</p>
+                <p class="text-[11px] text-[var(--text-muted)] leading-tight">Contradicting Sources</p>
+              </div>
+
+              <div class="vf-tile-unverified rounded-lg p-3 text-center space-y-1.5">
+                <span class="inline-flex items-center justify-center w-6 h-6 rounded-full bg-[var(--bg-muted)] text-[var(--text-secondary)]">
+                  <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <circle cx="12" cy="12" r="10" />
+                    <line x1="12" y1="16" x2="12" y2="12" />
+                    <line x1="12" y1="8" x2="12.01" y2="8" />
+                  </svg>
+                </span>
+                <p id="resUnverifiedCount" class="text-xl font-bold text-[var(--text-main)]">0</p>
+                <p class="text-[11px] text-[var(--text-muted)] leading-tight">Unverified Details</p>
+              </div>
+            </div>
+          </div>
+
+          <!-- AI Explanation & Key Insights -->
+          <div class="lg:col-span-6 vf-card-subtle p-4 space-y-2.5">
+            <h3 class="text-sm font-semibold text-[var(--text-main)]">Key Insights &amp; AI Explanation</h3>
+            <p id="resAiExplanation" class="text-xs sm:text-sm text-[var(--text-secondary)] leading-relaxed"></p>
+            <ul id="resKeyInsightsList" class="space-y-1.5 pt-0.5 text-xs sm:text-sm text-[var(--text-secondary)]"></ul>
+          </div>
+        </div>
+
+        <!-- URL Modality Section (Extracted Article Summary) -->
+        <div id="resUrlSection" class="hidden vf-card-subtle p-4 sm:p-5 space-y-3">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <h3 class="text-sm font-semibold text-[var(--text-main)]">Extracted Article Information</h3>
+            <a
+              id="resUrlExternalLink"
+              href="#"
+              target="_blank"
+              rel="noopener noreferrer"
+              class="vf-btn-secondary inline-flex items-center gap-1.5 px-3 py-1.5 text-xs"
+            >
+              <span>Open Original URL</span>
+              <svg class="w-3 h-3" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6" />
+                <polyline points="15 3 21 3 21 9" />
+                <line x1="10" y1="14" x2="21" y2="3" />
+              </svg>
+            </a>
+          </div>
+
+          <div class="grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs">
+            <div class="rounded-lg border border-[var(--card-border)] bg-[var(--card-bg)] p-3">
+              <p class="text-[var(--text-muted)]">Publisher / Domain</p>
+              <p id="resUrlDomain" class="font-semibold text-[var(--text-main)] mt-0.5 break-all"></p>
+            </div>
+            <div class="rounded-lg border border-[var(--card-border)] bg-[var(--card-bg)] p-3">
+              <p class="text-[var(--text-muted)]">Publication Date</p>
+              <p id="resUrlDate" class="font-semibold text-[var(--text-main)] mt-0.5"></p>
+            </div>
+            <div class="rounded-lg border border-[var(--card-border)] bg-[var(--card-bg)] p-3">
+              <p class="text-[var(--text-muted)]">Extracted Length</p>
+              <p id="resUrlWords" class="font-semibold text-[var(--text-main)] mt-0.5"></p>
+            </div>
+          </div>
+
+          <div class="space-y-1 pt-1">
+            <p class="text-xs font-medium text-[var(--text-muted)]">Article Title &amp; Summary</p>
+            <p id="resUrlTitle" class="text-sm font-semibold text-[var(--text-main)]"></p>
+            <p id="resUrlSummary" class="text-sm text-[var(--text-secondary)] leading-relaxed"></p>
+            <p class="text-[11px] text-[var(--text-muted)] pt-1">
+              Note: Domain name alone is never used as a sole indicator of credibility.
+            </p>
+          </div>
+        </div>
+
+        <!-- IMAGE FORENSICS REPORT SECTION (Reference Image 2 + Section 5.C) -->
+        <div id="resImageSection" class="hidden pt-2 space-y-5">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <div class="space-y-1">
+              <h3 class="text-lg font-semibold text-[var(--text-main)]">Image Forensics Report</h3>
+              <div>
+                <span id="resForensicBadge" class="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-semibold"></span>
+              </div>
+            </div>
+            <span id="resImageQualityBadge" class="text-xs font-code text-[var(--text-muted)]"></span>
+          </div>
+
+          <!-- Side-by-Side Uploaded Image & Server-Rendered ELA Visualization -->
+          <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+            <figure class="space-y-2">
+              <div class="rounded-xl overflow-hidden border border-[var(--card-border)] bg-[var(--bg-subtle)] aspect-[16/10] flex items-center justify-center">
+                <img id="resOrigImageImg" src="" alt="Uploaded image for forensics" class="w-full h-full object-contain" />
+              </div>
+              <figcaption class="text-xs font-medium text-[var(--text-secondary)]">Uploaded Image</figcaption>
+            </figure>
+
+            <figure class="space-y-2">
+              <div class="rounded-xl overflow-hidden border border-[var(--card-border)] bg-[#0F172A] aspect-[16/10] flex items-center justify-center">
+                <img id="resElaImageImg" src="" alt="Error Level Analysis residual visualization" class="w-full h-full object-contain" />
+              </div>
+              <figcaption class="text-xs font-medium text-[var(--text-secondary)]">ELA Visualization</figcaption>
+            </figure>
+          </div>
+
+          <!-- Structured Forensic Analysis -->
+          <div class="pt-4 border-t border-[var(--card-border)] space-y-4">
+            <h4 class="text-base font-semibold text-[var(--text-main)]">Forensic Analysis</h4>
+
+            <div class="grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs">
+              <div class="vf-card-subtle p-3">
+                <p class="text-[var(--text-muted)]">Image Dimensions</p>
+                <p id="resImgDimensions" class="font-semibold text-[var(--text-main)] mt-0.5"></p>
+              </div>
+              <div class="vf-card-subtle p-3">
+                <p class="text-[var(--text-muted)]">Format / Quality</p>
+                <p id="resImgFormat" class="font-semibold text-[var(--text-main)] mt-0.5"></p>
+              </div>
+              <div class="vf-card-subtle p-3">
+                <p class="text-[var(--text-muted)]">Mean Error Residual</p>
+                <p id="resImgElaMean" class="font-code font-semibold text-[var(--text-main)] mt-0.5"></p>
+              </div>
+              <div class="vf-card-subtle p-3">
+                <p class="text-[var(--text-muted)]">Peak Error Residual</p>
+                <p id="resImgElaMax" class="font-code font-semibold text-[var(--text-main)] mt-0.5"></p>
+              </div>
+            </div>
+
+            <div class="grid grid-cols-1 md:grid-cols-2 gap-4 text-xs sm:text-sm">
+              <div class="vf-card-subtle p-4 space-y-2">
+                <p class="font-semibold text-[var(--text-main)]">Compression &amp; Detected Anomalies</p>
+                <ul id="resImgAnomaliesList" class="list-disc pl-4 space-y-1 text-[var(--text-secondary)]"></ul>
+              </div>
+
+              <div class="vf-card-subtle p-4 space-y-2">
+                <p class="font-semibold text-[var(--text-main)]">Possible Manipulation Indicators</p>
+                <ul id="resImgIndicatorsList" class="list-disc pl-4 space-y-1 text-[var(--text-secondary)]"></ul>
+              </div>
+            </div>
+
+            <div class="vf-card-subtle p-4 space-y-2 text-xs sm:text-sm">
+              <p class="font-semibold text-[var(--text-main)]">Image Metadata (EXIF / Header)</p>
+              <div id="resImgMetadataList" class="grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs text-[var(--text-secondary)]"></div>
+            </div>
+
+            <div class="vf-pill-soft-blue rounded-lg p-3.5 text-xs leading-relaxed">
+              <p class="font-semibold text-[var(--text-main)]">Overall Forensic Assessment</p>
+              <p id="resImgAssessment" class="text-[var(--text-secondary)] mt-1"></p>
+            </div>
+          </div>
+        </div>
+
+        <!-- C. Source Analysis -->
+        <div id="resSourceSection" class="space-y-3 pt-1">
+          <div class="flex items-center justify-between gap-2">
+            <h3 class="text-sm font-semibold text-[var(--text-main)]">Source Analysis</h3>
+            <span id="resSourceCountBadge" class="text-xs text-[var(--text-muted)]"></span>
+          </div>
+          <div id="resSourcesList" class="space-y-2.5"></div>
+        </div>
+
+        <!-- Centered Result Action Buttons (Matching Reference Result Card) -->
+        <div class="flex flex-wrap items-center justify-center gap-3 pt-2 border-t border-[var(--card-border)]">
+          <button type="button" id="resToggleReportBtn" class="vf-btn-secondary inline-flex items-center gap-1.5 px-4 py-2 text-sm">
+            <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" />
+              <polyline points="14 2 14 8 20 8" />
+              <line x1="16" y1="13" x2="8" y2="13" />
+              <line x1="16" y1="17" x2="8" y2="17" />
+            </svg>
+            <span>View Full Report</span>
           </button>
+          <button type="button" id="resAnotherClaimBtn" class="vf-btn-primary inline-flex items-center gap-1.5 px-5 py-2 text-sm">
+            <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M21 12a9 9 0 0 0-9-9 9.75 9.75 0 0 0-6.74 2.74L3 8" />
+              <path d="M3 3v5h5" />
+              <path d="M3 12a9 9 0 0 0 9 9 9.75 9.75 0 0 0 6.74-2.74L21 16" />
+              <path d="M16 16h5v5" />
+            </svg>
+            <span>Check Another Claim</span>
+          </button>
+        </div>
+      </div>
+
+      <!-- E. Expandable Technical Analysis & Export Tools -->
+      <details id="resTechnicalDetails" class="vf-card p-5 group">
+        <summary class="flex items-center justify-between cursor-pointer list-none text-sm font-semibold text-[var(--text-main)]">
+          <span>Technical Analysis &amp; Pipeline Details</span>
+          <svg class="w-4 h-4 text-[var(--text-muted)] transition-transform group-open:rotate-180" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="m6 9 6 6 6-6" />
+          </svg>
         </summary>
-        <pre id="rawJson" class="mt-4 p-4 rounded-xl overflow-x-auto text-[11px] leading-relaxed font-code"
-             style="background: var(--code-bg); color: var(--code-text); border: 1px solid var(--code-border);"></pre>
+        <div id="resTechnicalGrid" class="grid grid-cols-2 sm:grid-cols-3 gap-3 mt-4 pt-4 border-t border-[var(--card-border)] text-xs"></div>
+        <div class="flex flex-wrap items-center justify-end gap-2.5 mt-4 pt-3 border-t border-[var(--card-border)]">
+          <button type="button" id="resCopySummaryBtn" class="vf-btn-secondary inline-flex items-center gap-1.5 px-3.5 py-1.5 text-xs">
+            <span>Copy Summary</span>
+          </button>
+          <button type="button" id="resExportJsonBtn" class="vf-btn-secondary inline-flex items-center gap-1.5 px-3.5 py-1.5 text-xs">
+            <span>Export JSON</span>
+          </button>
+        </div>
       </details>
     </section>
 
-    <!-- Recent Verification History Strip (Shown automatically when checks exist) -->
-    <section id="historySection" class="hidden mono-card p-5 space-y-3">
-      <div class="flex items-center justify-between gap-2">
-        <div class="flex items-center gap-2">
-          <svg class="w-3.5 h-3.5 text-indigo-500" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-            <circle cx="12" cy="12" r="10"></circle>
-            <polyline points="12 6 12 12 16 14"></polyline>
-          </svg>
-          <span class="text-xs font-mono uppercase tracking-wider font-semibold" style="color: var(--text-main);">Recent Verifications</span>
+
+    <!-- ============================================================
+         VIEW 3: VERIFICATION HISTORY
+         ============================================================ -->
+    <section id="viewHistory" class="hidden max-w-5xl mx-auto">
+      <div class="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+
+        <!-- Left Filter Sidebar -->
+        <aside class="lg:col-span-3 vf-card p-3 space-y-1.5">
+          <button type="button" class="vf-filter-item active" data-history-type="all">
+            <span>All Verifications</span>
+          </button>
+          <button type="button" class="vf-filter-item" data-history-type="text">
+            <span>Text Claims</span>
+          </button>
+          <button type="button" class="vf-filter-item" data-history-type="url">
+            <span>URLs</span>
+          </button>
+          <button type="button" class="vf-filter-item" data-history-type="image">
+            <span>Images</span>
+          </button>
+        </aside>
+
+        <!-- Main History List Panel -->
+        <div class="lg:col-span-9 vf-card p-5 sm:p-6 space-y-5">
+          <div class="flex flex-wrap items-start justify-between gap-3">
+            <div>
+              <h2 class="text-2xl font-bold tracking-tight text-[var(--text-main)]">Verification History</h2>
+              <p class="text-sm text-[var(--text-muted)] mt-0.5">Your past verification activity saved in the database</p>
+            </div>
+
+            <div class="flex items-center gap-2">
+              <button
+                type="button"
+                id="clearHistoryBtn"
+                class="vf-btn-secondary inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-medium"
+              >
+                <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <path d="M3 6h18" />
+                  <path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6" />
+                  <path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2" />
+                </svg>
+                <span id="clearHistoryLabel">Clear History</span>
+              </button>
+            </div>
+          </div>
+
+          <!-- Search & Status Filter -->
+          <div class="flex flex-col sm:flex-row gap-3">
+            <input
+              id="historySearchInput"
+              type="search"
+              placeholder="Search claims, article titles, URLs, or image names..."
+              class="vf-input flex-1 px-3.5 py-2 text-sm"
+            />
+            <select id="historyStatusSelect" class="vf-input px-3.5 py-2 text-sm sm:w-48">
+              <option value="">All Statuses</option>
+              <option value="SUPPORTED">Supported</option>
+              <option value="FALSE">False</option>
+              <option value="MISLEADING">Misleading</option>
+              <option value="UNVERIFIED">Unverified</option>
+              <option value="INCONCLUSIVE">Inconclusive</option>
+            </select>
+          </div>
+
+          <!-- History Records Container -->
+          <div id="historyListContainer" class="space-y-2.5"></div>
+
+          <!-- Pagination Footer -->
+          <div class="flex flex-col sm:flex-row items-center justify-between gap-3 pt-2 border-t border-[var(--card-border)]">
+            <span id="historyCountSummary" class="text-xs text-[var(--text-muted)]"></span>
+            <div id="historyPagination" class="flex items-center justify-center gap-1.5"></div>
+          </div>
         </div>
-        <button type="button" onclick="clearVerificationHistory()" class="text-[11px] font-mono hover:underline cursor-pointer" style="color: var(--text-muted);">
-          Clear History
-        </button>
       </div>
-      <div id="historyList" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5"></div>
+    </section>
+
+
+    <!-- ============================================================
+         VIEW 4: ABOUT / METHODOLOGY
+         ============================================================ -->
+    <section id="viewAbout" class="hidden max-w-5xl mx-auto space-y-6">
+
+      <!-- Split Hero Matching Reference Image -->
+      <div class="vf-card p-6 sm:p-8">
+        <div class="grid grid-cols-1 lg:grid-cols-12 gap-8 items-center">
+          <div class="lg:col-span-7 space-y-5">
+            <span class="vf-pill-soft-blue inline-flex items-center px-3 py-1 rounded-full text-xs font-semibold">
+              About Verifact AI
+            </span>
+            <div class="space-y-3">
+              <h2 class="text-3xl sm:text-4xl font-bold tracking-tight text-[var(--text-main)] leading-tight">
+                Building a More Truthful Internet
+              </h2>
+              <p class="text-sm sm:text-base text-[var(--text-secondary)] leading-relaxed">
+                VERIFACT AI is a bilingual (English and Bangla) fact verification and digital forensics platform combining stylometric NLP pipelines, article extraction, evidence retrieval, and JPEG Error Level Analysis.
+              </p>
+            </div>
+
+            <div class="grid grid-cols-1 sm:grid-cols-3 gap-3 pt-1">
+              <div class="vf-about-feature-card p-4 text-center space-y-2">
+                <span class="vf-about-feature-icon inline-flex items-center justify-center w-9 h-9 rounded-lg">
+                  <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <path d="M12 2a4 4 0 0 0-4 4v2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-8a2 2 0 0 0-2-2h-2V6a4 4 0 0 0-4-4Z" />
+                  </svg>
+                </span>
+                <p class="text-xs font-semibold text-[var(--text-main)]">Bilingual Analysis</p>
+              </div>
+
+              <div class="vf-about-feature-card p-4 text-center space-y-2">
+                <span class="vf-about-feature-icon inline-flex items-center justify-center w-9 h-9 rounded-lg">
+                  <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" />
+                  </svg>
+                </span>
+                <p class="text-xs font-semibold text-[var(--text-main)]">Evidence Retrieval</p>
+              </div>
+
+              <div class="vf-about-feature-card p-4 text-center space-y-2">
+                <span class="vf-about-feature-icon inline-flex items-center justify-center w-9 h-9 rounded-lg">
+                  <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2" />
+                  </svg>
+                </span>
+                <p class="text-xs font-semibold text-[var(--text-main)]">ELA Forensics</p>
+              </div>
+            </div>
+          </div>
+
+          <!-- Clean Monochromatic Verification Wireframe Graphic -->
+          <div class="lg:col-span-5 flex items-center justify-center">
+            <svg class="w-full max-w-[300px] h-auto" viewBox="0 0 320 220" fill="none" aria-hidden="true">
+              <ellipse cx="160" cy="196" rx="126" ry="12" fill="var(--soft-blue)" />
+              <rect x="48" y="34" width="212" height="142" rx="10" fill="var(--bg-surface)" style="stroke: var(--laptop-frame)" stroke-width="6" />
+              <rect x="64" y="52" width="144" height="16" rx="3" fill="var(--bg-muted)" />
+              <text x="72" y="64" fill="var(--text-main)" font-family="Inter, sans-serif" font-size="11" font-weight="700">NEWS</text>
+              <rect x="64" y="78" width="128" height="8" rx="3" fill="var(--bg-muted)" />
+              <rect x="64" y="94" width="110" height="8" rx="3" fill="var(--bg-muted)" />
+              <rect x="64" y="110" width="118" height="8" rx="3" fill="var(--bg-muted)" />
+              <rect x="64" y="126" width="90" height="8" rx="3" fill="var(--bg-muted)" />
+              <path d="M28 184H284C284 190 278 193 272 193H40C34 193 28 190 28 184Z" style="fill: var(--laptop-base)" />
+              <circle cx="222" cy="126" r="36" fill="var(--bg-surface)" style="stroke: var(--laptop-frame)" stroke-width="6" />
+              <circle cx="222" cy="126" r="24" fill="var(--laptop-check-bg)" />
+              <path d="M211 126L219 134L234 118" stroke="#22C55E" stroke-width="5" stroke-linecap="round" stroke-linejoin="round" />
+              <path d="M248 152L272 176" style="stroke: var(--laptop-frame)" stroke-width="8" stroke-linecap="round" />
+            </svg>
+          </div>
+        </div>
+
+        <!-- Mission Banner -->
+        <div class="mt-6 vf-card-subtle p-4 flex items-start gap-3">
+          <span class="w-8 h-8 rounded-full bg-[var(--soft-blue)] text-[var(--text-main)] flex items-center justify-center shrink-0">
+            <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <circle cx="12" cy="12" r="10" />
+              <circle cx="12" cy="12" r="3" />
+            </svg>
+          </span>
+          <div>
+            <p class="text-sm font-semibold text-[var(--text-main)]">Our Mission</p>
+            <p class="text-xs sm:text-sm text-[var(--text-secondary)] mt-0.5">
+              To promote transparent, evidence-grounded verification and digital literacy without fabricating verdicts or concealing uncertainty.
+            </p>
+          </div>
+        </div>
+      </div>
+
+      <!-- How Verification Works -->
+      <div class="grid grid-cols-1 md:grid-cols-3 gap-5">
+        <div class="vf-card p-5 space-y-2">
+          <p class="text-xs font-semibold uppercase tracking-wide text-[var(--text-muted)]">1. Text Pipeline</p>
+          <h3 class="text-base font-semibold text-[var(--text-main)]">Bilingual Classification &amp; Retrieval</h3>
+          <p class="text-sm text-[var(--text-secondary)] leading-relaxed">
+            Unicode script inspection auto-detects English or Bangla. Claims are analyzed with trained TF-IDF linear models when loaded locally and cross-checked against indexed datasets and live search snippets.
+          </p>
+        </div>
+
+        <div class="vf-card p-5 space-y-2">
+          <p class="text-xs font-semibold uppercase tracking-wide text-[var(--text-muted)]">2. Article URL Pipeline</p>
+          <h3 class="text-base font-semibold text-[var(--text-main)]">SSRF-Guarded Extraction</h3>
+          <p class="text-sm text-[var(--text-secondary)] leading-relaxed">
+            URLs pass private/loopback IP validation before article text, titles, authors, and timestamps are extracted via Trafilatura and routed into the verification engine.
+          </p>
+        </div>
+
+        <div class="vf-card p-5 space-y-2">
+          <p class="text-xs font-semibold uppercase tracking-wide text-[var(--text-muted)]">3. Image Forensics</p>
+          <h3 class="text-base font-semibold text-[var(--text-main)]">Error Level Analysis (ELA)</h3>
+          <p class="text-sm text-[var(--text-secondary)] leading-relaxed">
+            Images are re-compressed to surface local quantization residuals alongside EXIF metadata and a StandardScaler + LogisticRegression classifier. Anomalies indicate review rather than automatic proof of forgery.
+          </p>
+        </div>
+      </div>
+
+      <!-- Live System Components & Honest Runtime Availability -->
+      <div class="vf-card p-6 space-y-4">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h3 class="text-lg font-semibold text-[var(--text-main)]">Live System Components &amp; Availability</h3>
+            <p class="text-xs text-[var(--text-muted)] mt-0.5">Dynamically queried from the running backend runtime</p>
+          </div>
+          <span id="aboutVersionBadge" class="vf-pill-soft-blue px-2.5 py-1 rounded-md text-xs font-code font-semibold"></span>
+        </div>
+
+        <div id="aboutComponentsGrid" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3 text-xs"></div>
+
+        <div class="pt-3 border-t border-[var(--card-border)] flex flex-wrap items-center gap-2 text-xs text-[var(--text-muted)]">
+          <span class="font-semibold text-[var(--text-secondary)]">Technology Stack:</span>
+          <span id="aboutTechStack" class="flex flex-wrap gap-1.5"></span>
+        </div>
+      </div>
+
+      <!-- Limitations & Responsible Use -->
+      <div class="vf-card-subtle p-5 text-xs sm:text-sm text-[var(--text-secondary)] space-y-1.5 leading-relaxed">
+        <p class="font-semibold text-[var(--text-main)]">Limitations &amp; Responsible Verification Notice</p>
+        <p>
+          When local training datasets or pretrained text classifiers are absent, Verifact AI returns honest <span class="font-semibold">UNVERIFIED</span> or <span class="font-semibold">INCONCLUSIVE</span> reports based on available retrieval evidence rather than guessing. Image ELA metrics highlight JPEG re-compression variance caused by editing, re-saving, screenshots, or platform compression and do not confirm intent or falsehood alone.
+        </p>
+      </div>
     </section>
 
   </main>
 
-  <!-- Luxury Enterprise Footer -->
-  <footer class="relative z-10 py-6 text-center text-xs font-mono transition-colors duration-300"
-          style="background: var(--footer-bg); border-top: 1px solid var(--footer-border); color: var(--text-muted);">
-    <div class="max-w-5xl mx-auto px-4 sm:px-6 flex flex-col sm:flex-row items-center justify-between gap-4">
-      <div class="flex items-center gap-2.5">
-        <div class="w-5 h-5 rounded-md flex items-center justify-center font-bold text-xs shadow-2xs"
-             style="background: var(--logo-bg); color: var(--logo-text); border: 1px solid var(--logo-border);">
-          <svg class="w-2.5 h-2.5 text-indigo-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
-            <polygon points="12 2 2 7 12 12 22 7 12 2"></polygon>
-            <polyline points="2 17 12 22 22 17"></polyline>
-            <polyline points="2 12 12 17 22 12"></polyline>
-          </svg>
-        </div>
-        <span class="font-bold tracking-tight text-xs" style="color: var(--text-main);">VeriFact AI</span>
-        <span class="text-[11px] opacity-70">• Autonomous Fact Intelligence</span>
-      </div>
-      <div class="flex items-center gap-3 text-[11px] font-mono" style="color: var(--text-muted);">
-        <span>70,000+ Records</span>
-        <span class="opacity-30">•</span>
-        <span>SSRF Protected</span>
-        <span class="opacity-30">•</span>
-        <span class="px-2 py-0.5 rounded-full badge-indigo text-[10px] font-bold">PRO V2.5</span>
+  <!-- Minimal Enterprise Footer (Anchored cleanly at bottom) -->
+  <footer class="relative z-10 mt-auto border-t border-[var(--footer-border)] bg-[var(--footer-bg)] py-4">
+    <div class="max-w-6xl mx-auto px-4 sm:px-6 flex flex-wrap items-center justify-between gap-3 text-xs text-[var(--text-muted)]">
+      <span>VERIFACT AI — Evidence-Grounded Fact Verification</span>
+      <div class="flex flex-wrap items-center gap-3">
+        <span id="footerStorageInfo">SQLite Persistent Reports &bull; English / Bangla / ELA</span>
+        <button
+          type="button"
+          id="navHealthBtn"
+          class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full border border-[var(--card-border)] bg-[var(--bg-subtle)] text-[11px] font-medium text-[var(--text-secondary)] hover:text-[var(--text-main)] transition-colors"
+          title="View live system component status"
+        >
+          <span id="navHealthDot" class="w-1.5 h-1.5 rounded-full bg-[#9CA3AF]"></span>
+          <span id="navHealthLabel">Checking...</span>
+        </button>
       </div>
     </div>
   </footer>
 
-  <!-- Dynamic Vector Background Engine (Pure SVG & Canvas Auto-Cycling) -->
+  <!-- Modular Frontend Scripts -->
   <script src="js/background-engine.js"></script>
-  <!-- Modular Application Logic Script -->
+  <script src="js/api.js"></script>
   <script src="js/app.js"></script>
 </body>
 </html>

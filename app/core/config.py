@@ -31,6 +31,8 @@ class Settings:
     # Directory Paths
     DATA_DIR: Path = Path(os.getenv("DATA_DIR", BASE_DIR / "data"))
     MODELS_DIR: Path = Path(os.getenv("MODELS_DIR", BASE_DIR / "models"))
+    UPLOADS_DIR: Path = Path(os.getenv("UPLOADS_DIR", DATA_DIR / "uploads"))
+    DATABASE_PATH: Path = Path(os.getenv("DATABASE_PATH", DATA_DIR / "verifact.db"))
     
     # Model Artifact Paths
     EN_MODEL_PATH: Path = MODELS_DIR / "fake_news_model.joblib"

@@ -1,26 +1,11 @@
 from fastapi import APIRouter, HTTPException, Depends
 from app.schemas.news import NewsRequest, PredictResponse, RetrievalMatch
 from app.services.classifier import ClassifierService, detect_language
+from app.services.container import get_classifier, get_retriever
 from app.services.retriever import RetrieverService
 from app.services.scraper import ScraperService
 
 router = APIRouter()
-
-# Singletons for services
-_classifier = None
-_retriever = None
-
-def get_classifier() -> ClassifierService:
-    global _classifier
-    if _classifier is None:
-        _classifier = ClassifierService()
-    return _classifier
-
-def get_retriever() -> RetrieverService:
-    global _retriever
-    if _retriever is None:
-        _retriever = RetrieverService()
-    return _retriever
 
 @router.post("/predict", response_model=PredictResponse, summary="Analyze & Verify News Authenticity")
 def predict_news(

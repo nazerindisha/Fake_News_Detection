@@ -7,11 +7,11 @@
  */
 
 (function () {
-  const PATTERNS = ["grid", "neural", "skyline"];
+  const PATTERNS = ["grid", "neural"];
   let currentPatternIndex = 0;
   let isAutoCycle = true;
   let cycleTimer = null;
-  const CYCLE_INTERVAL = 8000; // 8 seconds per pattern
+  const CYCLE_INTERVAL = 10000;
   let canvasAnimId = null;
 
   // -------------------------------------------------------------
@@ -21,14 +21,11 @@
     const container = document.getElementById("dynamicBgContainer");
     if (!container) return;
 
-    // Render Layer 1: Enhanced SVG Technical Grid with Coordinate Reticles (+)
+    // Render Layer 1: Clean Technical Coordinate Grid (+)
     container.appendChild(createGridLayer());
 
-    // Render Layer 2: Dual-Shell 3D Geodesic AI Constellation Canvas
+    // Render Layer 2: Subtle 3D Constellation Canvas
     container.appendChild(createNeuralLayer());
-
-    // Render Layer 3: Digital City Matrix Skyline & Horizon Waves (User Style Match)
-    container.appendChild(createSkylineLayer());
 
     // Restore saved pattern or default to grid
     const savedPattern = localStorage.getItem("vf_bg_pattern") || "grid";
@@ -65,8 +62,7 @@
       <!-- Dynamic Cursor Illumination Spotlight -->
       <div id="gridCursorSpotlight" class="absolute inset-0 pointer-events-none transition-opacity duration-300"></div>
 
-      <!-- Autonomous Sweeping Laser Line -->
-      <div class="grid-laser-scan-line"></div>
+      <!-- Soft Background Elevation Wash -->
 
       <svg class="w-full h-full" xmlns="http://www.w3.org/2000/svg">
         <defs>
@@ -196,9 +192,9 @@
         const isDark = document.documentElement.getAttribute("data-theme") === "dark";
 
         if (spotlight) {
-          spotlight.style.background = isDark 
-            ? `radial-gradient(circle 380px at ${e.clientX}px ${e.clientY}px, rgba(99, 102, 241, 0.22), transparent 75%)`
-            : `radial-gradient(circle 380px at ${e.clientX}px ${e.clientY}px, rgba(99, 102, 241, 0.14), transparent 75%)`;
+          spotlight.style.background = isDark
+            ? `radial-gradient(circle 380px at ${e.clientX}px ${e.clientY}px, rgba(233, 238, 248, 0.08), transparent 75%)`
+            : `radial-gradient(circle 380px at ${e.clientX}px ${e.clientY}px, rgba(233, 238, 248, 0.55), transparent 75%)`;
         }
       }
     });
@@ -327,9 +323,9 @@
       };
     });
 
-    // 3. Connect dynamic synaptic edges across full page
-    const edgeColor = isDark ? "rgba(165, 180, 252," : "rgba(99, 102, 241,";
-    const coreEdgeColor = isDark ? "rgba(56, 189, 248," : "rgba(79, 70, 229,";
+    // 3. Connect subtle monochromatic edges across page
+    const edgeColor = isDark ? "rgba(156, 163, 175," : "rgba(107, 114, 128,";
+    const coreEdgeColor = isDark ? "rgba(233, 238, 248," : "rgba(17, 24, 39,";
 
     for (let i = 0; i < projectedNodes.length; i++) {
       for (let j = i + 1; j < projectedNodes.length; j++) {
@@ -357,9 +353,9 @@
       }
     }
 
-    // 4. Draw Travelling Synaptic Sparks across Full Page
-    const sparkColor = isDark ? "rgba(56, 189, 248, 1)" : "rgba(67, 56, 202, 1)";
-    const trailColor = isDark ? "rgba(129, 140, 248," : "rgba(99, 102, 241,";
+    // 4. Draw Subtle Monochromatic Data Pulses
+    const sparkColor = isDark ? "rgba(233, 238, 248, 0.72)" : "rgba(17, 24, 39, 0.45)";
+    const trailColor = isDark ? "rgba(156, 163, 175," : "rgba(107, 114, 128,";
 
     if (activeEdges.length > 0) {
       for (let k = 0; k < synapseSparks.length; k++) {
@@ -402,9 +398,9 @@
       }
     }
 
-    // 5. Draw Neural Nodes with Pulsing Hub Rings across Full Page
-    const nodeColor = isDark ? "rgba(199, 210, 254, 0.95)" : "rgba(67, 56, 202, 0.88)";
-    const coreGlow = isDark ? "rgba(255, 255, 255, 1)" : "rgba(30, 27, 75, 1)";
+    // 5. Draw Minimalist Neural Nodes
+    const nodeColor = isDark ? "rgba(156, 163, 175, 0.6)" : "rgba(107, 114, 128, 0.36)";
+    const coreGlow = isDark ? "rgba(249, 250, 251, 0.85)" : "rgba(17, 24, 39, 0.65)";
 
     for (let i = 0; i < projectedNodes.length; i++) {
       const p = projectedNodes[i];
@@ -417,7 +413,7 @@
       if (n.isCoreHub) {
         neuralCtx.beginPath();
         neuralCtx.arc(p.screenX, p.screenY, r * 2.4, 0, Math.PI * 2);
-        neuralCtx.strokeStyle = isDark ? "rgba(165, 180, 252, 0.5)" : "rgba(99, 102, 241, 0.35)";
+        neuralCtx.strokeStyle = isDark ? "rgba(156, 163, 175, 0.35)" : "rgba(107, 114, 128, 0.25)";
         neuralCtx.lineWidth = 1.1;
         neuralCtx.stroke();
       }
@@ -766,8 +762,8 @@
     if (spotlight && mouseScreenX > -1000) {
       const isDark = document.documentElement.getAttribute("data-theme") === "dark";
       spotlight.style.background = isDark
-        ? `radial-gradient(circle 380px at ${mouseScreenX}px ${mouseScreenY}px, rgba(99, 102, 241, 0.22), transparent 75%)`
-        : `radial-gradient(circle 380px at ${mouseScreenX}px ${mouseScreenY}px, rgba(99, 102, 241, 0.14), transparent 75%)`;
+        ? `radial-gradient(circle 380px at ${mouseScreenX}px ${mouseScreenY}px, rgba(233, 238, 248, 0.08), transparent 75%)`
+        : `radial-gradient(circle 380px at ${mouseScreenX}px ${mouseScreenY}px, rgba(233, 238, 248, 0.55), transparent 75%)`;
     }
   }
 

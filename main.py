@@ -10,6 +10,7 @@ from scraper import extract_text_from_url
 from retriever import ActualNewsRetriever
 from app.api.v1.router import api_router
 from app.api.v1.endpoints.image_prediction import predict_image
+from app.api.verify_router import router as verify_api_router
 from app.services.classifier import detect_language
 
 app = FastAPI(title="Multilingual & Multimodal Fake News Detection")
@@ -23,7 +24,8 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
-# Mount versioned API router (exposes /api/v1/predict, /api/v1/predict-image, /api/v1/health)
+# Mount standardized /api router & legacy /api/v1 router
+app.include_router(verify_api_router, prefix="/api")
 app.include_router(api_router, prefix="/api/v1")
 
 # Expose /predict-image at root without duplicating the endpoint handler

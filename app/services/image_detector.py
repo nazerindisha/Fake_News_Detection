@@ -1,6 +1,6 @@
 from io import BytesIO
 from pathlib import Path
-from typing import Optional
+from typing import Any, Dict, List, Optional, Tuple
 
 try:
     import numpy as np
@@ -24,13 +24,37 @@ except ImportError:
     JOBLIB_AVAILABLE = False
 
 try:
-    from PIL import Image, ImageChops
+    from PIL import Image, ImageChops, ExifTags
     PIL_AVAILABLE = True
 except ImportError:
     PIL_AVAILABLE = False
 
 FEATURE_COLS = ["ela_mean", "ela_std", "ela_max", "high_error_ratio"]
 HIGH_ERROR_THRESHOLD = 25.0
+
+SAFE_EXIF_TAGS = {
+    "Make",
+    "Model",
+    "Software",
+    "DateTime",
+    "DateTimeOriginal",
+    "DateTimeDigitized",
+    "Orientation",
+    "ColorSpace",
+    "ExifImageWidth",
+    "ExifImageHeight",
+}
+
+EDITING_SOFTWARE_MARKERS = (
+    "photoshop",
+    "gimp",
+    "lightroom",
+    "canva",
+    "picsart",
+    "snapseed",
+    "affinity",
+    "pixlr",
+)
 
 
 class ImageDetectorService:
@@ -39,7 +63,7 @@ class ImageDetectorService:
         project_root = Path(__file__).resolve().parents[2]
         candidate_paths = [
             project_root / "models" / "image_forensics_model.joblib",
-            project_root / "image_forensics_model.joblib"
+            project_root / "image_forensics_model.joblib",
         ]
 
         if model_path:
@@ -60,7 +84,7 @@ class ImageDetectorService:
         if self.model_path.exists():
             try:
                 model = joblib.load(self.model_path)
-                print(f"✅ Loaded Image Forensics model from '{self.model_path}'")
+                print(f"[ImageDetectorService] Loaded Image Forensics model from '{self.model_path}'")
                 return model
             except Exception as exc:
                 print(
@@ -69,7 +93,37 @@ class ImageDetectorService:
                 )
         return None
 
-    def compute_ela_features(self, image_bytes: bytes, quality: Optional[int] = None) -> dict:
+    def _extract_safe_metadata(self, img: "Image.Image", byte_size: int) -> Dict[str, Any]:
+        """Extracts non-sensitive technical metadata and safe EXIF headers."""
+        meta: Dict[str, Any] = {
+            "format": img.format or "UNKNOWN",
+            "color_mode": img.mode,
+            "file_size_kb": round(byte_size / 1024.0, 2),
+            "has_icc_profile": bool(img.info.get("icc_profile")),
+        }
+
+        dpi = img.info.get("dpi")
+        if isinstance(dpi, (tuple, list)) and len(dpi) >= 2:
+            meta["dpi"] = f"{int(round(dpi[0]))}x{int(round(dpi[1]))}"
+
+        try:
+            exif = img.getexif()
+            if exif:
+                exif_summary: Dict[str, str] = {}
+                for tag_id, val in exif.items():
+                    tag_name = ExifTags.TAGS.get(tag_id, str(tag_id))
+                    if tag_name in SAFE_EXIF_TAGS and val is not None:
+                        exif_summary[tag_name] = str(val).strip()[:120]
+                if exif_summary:
+                    meta["exif"] = exif_summary
+        except Exception:
+            pass
+
+        return meta
+
+    def _compute_ela_core(
+        self, image_bytes: bytes, quality: Optional[int] = None, render_ela_png: bool = False
+    ) -> Tuple[dict, Dict[str, Any], Optional[bytes]]:
         if not PIL_AVAILABLE:
             raise RuntimeError("Pillow is not installed. Install requirements.txt (pip install pillow).")
         if not NUMPY_AVAILABLE:
@@ -80,6 +134,7 @@ class ImageDetectorService:
         try:
             with Image.open(BytesIO(image_bytes)) as img:
                 original_format = img.format or "UNKNOWN"
+                metadata = self._extract_safe_metadata(img, len(image_bytes))
                 rgb_img = img.convert("RGB")
                 width, height = rgb_img.size
 
@@ -94,15 +149,13 @@ class ImageDetectorService:
         except Exception as exc:
             raise ValueError(f"Invalid or unreadable image bytes: {exc}") from exc
 
-        # Per-pixel error intensity averaged across RGB channels
         pixel_error = diff_arr.mean(axis=2)
-
         ela_mean = float(np.mean(pixel_error))
         ela_std = float(np.std(pixel_error))
         ela_max = float(np.max(pixel_error))
         high_error_ratio = float(np.mean(pixel_error >= HIGH_ERROR_THRESHOLD))
 
-        return {
+        features = {
             "format": original_format,
             "width": int(width),
             "height": int(height),
@@ -112,6 +165,23 @@ class ImageDetectorService:
             "ela_max": round(ela_max, 2),
             "high_error_ratio": round(high_error_ratio, 5),
         }
+
+        ela_png_bytes: Optional[bytes] = None
+        if render_ela_png:
+            # Amplify RGB error difference map so localized re-compression contrasts visibly
+            max_chan = float(np.max(diff_arr))
+            gain = 14.0 if max_chan <= 18.0 else min(18.0, max(6.0, 225.0 / max_chan))
+            scaled = np.clip(diff_arr * gain, 0, 255).astype(np.uint8)
+            ela_vis = Image.fromarray(scaled, mode="RGB")
+            out_buf = BytesIO()
+            ela_vis.save(out_buf, format="PNG")
+            ela_png_bytes = out_buf.getvalue()
+
+        return features, metadata, ela_png_bytes
+
+    def compute_ela_features(self, image_bytes: bytes, quality: Optional[int] = None) -> dict:
+        features, _, _ = self._compute_ela_core(image_bytes=image_bytes, quality=quality, render_ela_png=False)
+        return features
 
     def _predict_with_heuristic(self, features: dict) -> dict:
         ela_mean = features["ela_mean"]
@@ -171,3 +241,94 @@ class ImageDetectorService:
                 )
 
         return self._predict_with_heuristic(features)
+
+    def analyze_for_report(self, image_bytes: bytes, quality: Optional[int] = None) -> dict:
+        """
+        Full forensic inspection returning ELA features, safe EXIF/technical metadata,
+        rendered ELA visualization PNG bytes, and cautious non-binary forensic indicators.
+        """
+        features, metadata, ela_png_bytes = self._compute_ela_core(
+            image_bytes=image_bytes, quality=quality, render_ela_png=True
+        )
+
+        raw_result: Dict[str, Any]
+        if self.model is not None:
+            try:
+                raw_result = self._predict_with_ml(features)
+            except Exception as exc:
+                print(f"[ImageDetectorService] ML fallback ({exc}); using heuristic.")
+                raw_result = self._predict_with_heuristic(features)
+        else:
+            raw_result = self._predict_with_heuristic(features)
+
+        verdict_upper = str(raw_result.get("verdict", "")).upper()
+        anomaly_flagged = "EDITED" in verdict_upper or "SUSPICIOUS" in verdict_upper
+
+        detected_anomalies: List[str] = []
+        manipulation_indicators: List[str] = []
+
+        if features["ela_mean"] >= 2.0:
+            detected_anomalies.append(
+                f"Elevated global mean compression delta (ela_mean = {features['ela_mean']})."
+            )
+        if features["ela_std"] >= 5.0:
+            detected_anomalies.append(
+                f"Uneven spatial error variance across blocks (ela_std = {features['ela_std']})."
+            )
+        if features["high_error_ratio"] >= 0.02:
+            pct = round(features["high_error_ratio"] * 100, 2)
+            detected_anomalies.append(
+                f"Localized high-error pixel cluster concentration ({pct}% of pixels >= {HIGH_ERROR_THRESHOLD})."
+            )
+
+        exif_data = metadata.get("exif", {})
+        software_tag = str(exif_data.get("Software", "")).lower()
+        if software_tag:
+            if any(marker in software_tag for marker in EDITING_SOFTWARE_MARKERS):
+                manipulation_indicators.append(
+                    f"Post-processing software header found in EXIF metadata ('{exif_data.get('Software')}')."
+                )
+            else:
+                detected_anomalies.append(
+                    f"Encoder software signature recorded in metadata ('{exif_data.get('Software')}')."
+                )
+
+        if features["format"] != "JPEG":
+            detected_anomalies.append(
+                f"Source format is {features['format']}; converting non-JPEG uploads to JPEG during ELA introduces baseline quantization noise."
+            )
+
+        if anomaly_flagged:
+            manipulation_indicators.append(
+                "Error Level Analysis indicates localized compression inconsistency that warrants manual visual inspection."
+            )
+            manipulation_indicators.append(
+                "Important caveat: ELA compression anomalies alone do not conclusively prove malicious manipulation (resaving, cropping, or social platform re-encoding can produce similar artifacts)."
+            )
+            forensic_assessment = (
+                "Compression inconsistencies were detected across parts of the frame. Inspect bright regions in the "
+                "ELA Visualization alongside surrounding edges before drawing conclusions."
+            )
+            review_badge = "Review Required"
+        else:
+            if not detected_anomalies:
+                detected_anomalies.append("Uniform error level distribution across the image canvas.")
+            manipulation_indicators.append(
+                "No strong JPEG error-level tampering indicators were flagged; note that clean ELA does not exclude all forms of editing or AI generation."
+            )
+            forensic_assessment = (
+                "Error variance appears relatively uniform at the tested quality setting with no concentrated "
+                "re-compression discrepancy flagged."
+            )
+            review_badge = "No Strong Anomaly"
+
+        return {
+            **raw_result,
+            "metadata": metadata,
+            "ela_png_bytes": ela_png_bytes,
+            "anomaly_flagged": anomaly_flagged,
+            "detected_anomalies": detected_anomalies,
+            "manipulation_indicators": manipulation_indicators,
+            "forensic_assessment": forensic_assessment,
+            "review_badge": review_badge,
+        }

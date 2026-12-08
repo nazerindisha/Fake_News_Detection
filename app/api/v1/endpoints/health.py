@@ -1,8 +1,8 @@
 from fastapi import APIRouter, Depends
 from app.core.config import settings
 from app.schemas.news import HealthResponse
-from app.api.v1.endpoints.prediction import get_classifier, get_retriever
 from app.services.classifier import ClassifierService
+from app.services.container import get_classifier, get_image_detector, get_retriever
 from app.services.retriever import RetrieverService
 
 router = APIRouter()
@@ -13,6 +13,7 @@ def health_check(
     retriever: RetrieverService = Depends(get_retriever)
 ):
     """Returns system status, version, and model/indexer readiness."""
+    image_detector = get_image_detector()
     return HealthResponse(
         status="ok",
         service=settings.PROJECT_NAME,
@@ -21,6 +22,7 @@ def health_check(
             "english_model_loaded": classifier.is_english_ready,
             "bangla_model_loaded": classifier.is_bangla_ready,
             "english_index_ready": retriever.is_english_indexed,
-            "bangla_index_ready": retriever.is_bangla_indexed
+            "bangla_index_ready": retriever.is_bangla_indexed,
+            "image_model_loaded": image_detector.model is not None,
         }
     )
