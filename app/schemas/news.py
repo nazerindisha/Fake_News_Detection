@@ -1,12 +1,20 @@
-from typing import Optional, List
 from enum import Enum
-from pydantic import BaseModel, Field, HttpUrl
+from typing import Any, Dict, List, Optional
+from pydantic import BaseModel, Field
 
 
 class LanguageEnum(str, Enum):
     AUTO = "auto"
     EN = "en"
     BN = "bn"
+
+
+class VerdictEnum(str, Enum):
+    SUPPORTED = "SUPPORTED"
+    FALSE = "FALSE"
+    MISLEADING = "MISLEADING"
+    UNVERIFIED = "UNVERIFIED"
+    INCONCLUSIVE = "INCONCLUSIVE"
 
 
 class NewsRequest(BaseModel):
@@ -23,6 +31,22 @@ class NewsRequest(BaseModel):
     language: Optional[LanguageEnum] = Field(
         LanguageEnum.AUTO,
         description="Language code: 'auto' (automatic detection, default), 'en' for English, or 'bn' for Bangla"
+    )
+
+
+class VerifyTextRequest(BaseModel):
+    text: str = Field(..., min_length=3, max_length=25000, description="News claim, headline, or article text")
+    language: Optional[LanguageEnum] = Field(
+        LanguageEnum.AUTO,
+        description="Language code: 'auto' (default), 'en', or 'bn'"
+    )
+
+
+class VerifyUrlRequest(BaseModel):
+    url: str = Field(..., min_length=8, max_length=2048, description="Public HTTP/HTTPS article URL")
+    language: Optional[LanguageEnum] = Field(
+        LanguageEnum.AUTO,
+        description="Language code: 'auto' (default), 'en', or 'bn'"
     )
 
 
@@ -54,6 +78,128 @@ class PredictResponse(BaseModel):
     sources: List[str] = Field(default_factory=list, description="List of external URL links")
     input_preview: str = Field(..., description="Preview snippet of the analyzed input text")
     note: Optional[str] = Field(None, description="Diagnostic or operational notes")
+
+
+class VerificationResultSummary(BaseModel):
+    verdict: VerdictEnum
+    predicted_class: str
+    confidence: Optional[float] = Field(None, description="0.0 to 1.0 normalized probability when model active")
+    confidence_percent: Optional[float] = Field(None, description="0.0 to 100.0 percentage when model active")
+    status_label: str
+    summary: str
+
+
+class SourceAnalysisItem(BaseModel):
+    publisher: str
+    title: str
+    url: Optional[str] = None
+    date: Optional[str] = None
+    subject: Optional[str] = None
+    snippet: Optional[str] = None
+    similarity_score: float = 0.0
+    relevance: str
+    relationship: str
+    source_type: str
+
+
+class EvidenceOverview(BaseModel):
+    supporting_sources: int = 0
+    contradicting_sources: int = 0
+    unverified_details: int = 0
+    sources: List[SourceAnalysisItem] = Field(default_factory=list)
+
+
+class TechnicalDetails(BaseModel):
+    model_name: str
+    predicted_class: str
+    confidence: Optional[float] = None
+    detected_language: str
+    processing_time: float
+    pipeline: str
+    model_loaded: bool = False
+    corpus_indexed: bool = False
+
+
+class UrlArticleDetails(BaseModel):
+    original_url: str
+    domain: str
+    title: str
+    author: Optional[str] = None
+    publication_date: Optional[str] = None
+    summary: str
+    word_count: int = 0
+
+
+class ImageForensicsDetails(BaseModel):
+    filename: Optional[str] = None
+    content_type: Optional[str] = None
+    original_image_url: Optional[str] = None
+    ela_image_url: Optional[str] = None
+    dimensions: str
+    width: int
+    height: int
+    format: str
+    quality: int
+    metadata: Dict[str, Any] = Field(default_factory=dict)
+    ela_metrics: Dict[str, Any] = Field(default_factory=dict)
+    detected_anomalies: List[str] = Field(default_factory=list)
+    manipulation_indicators: List[str] = Field(default_factory=list)
+    forensic_assessment: str
+    review_badge: str
+
+
+class VerifyResponse(BaseModel):
+    success: bool = True
+    verification_id: str
+    verification_type: str
+    submitted_content: str
+    result: VerificationResultSummary
+    language: str
+    language_code: str
+    evidence: EvidenceOverview
+    key_insights: List[str] = Field(default_factory=list)
+    explanation: str
+    technical: TechnicalDetails
+    url_details: Optional[UrlArticleDetails] = None
+    image_forensics: Optional[ImageForensicsDetails] = None
+    processing_time: float
+    created_at: str
+
+
+class UrlPreviewResponse(BaseModel):
+    success: bool = True
+    url: str
+    domain: str
+    title: str
+    author: Optional[str] = None
+    publication_date: Optional[str] = None
+    summary: str
+    word_count: int
+    detected_language: str
+    detected_language_code: str
+
+
+class HistorySummaryItem(BaseModel):
+    id: str
+    verification_type: str
+    title: str
+    submitted_input: Optional[str] = None
+    verdict: str
+    predicted_class: Optional[str] = None
+    confidence: Optional[float] = None
+    language: Optional[str] = None
+    original_image_path: Optional[str] = None
+    ela_image_path: Optional[str] = None
+    processing_time: Optional[float] = None
+    created_at: str
+
+
+class HistoryListResponse(BaseModel):
+    items: List[HistorySummaryItem]
+    total: int
+    page: int
+    page_size: int
+    total_pages: int
 
 
 class HealthResponse(BaseModel):

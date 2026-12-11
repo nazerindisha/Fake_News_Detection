@@ -1,661 +1,1494 @@
 /**
- * VERIFACT AI — CLIENT WORKSPACE ENGINE
- * Modular Frontend Application Logic
+ * VERIFACT AI — Frontend Application Controller
+ * Handles SPA routing, multimodal input UX, report rendering, SQLite history, and theme switching.
  */
+(function () {
+  "use strict";
 
-const API_BASE = "http://127.0.0.1:8000";
-let selectedLang = "auto";
-let inputMode = "text";
+  const MAX_IMAGE_BYTES = 5 * 1024 * 1024;
+  const ALLOWED_IMAGE_EXTS = /\.(jpe?g|png|webp)$/i;
+  const BANGLA_CHAR_RE = /[\u0980-\u09FF]/g;
 
-// -------------------------------------------------------------
-// THEME MANAGEMENT (WHITE MODE DEFAULT)
-// -------------------------------------------------------------
-function getStoredTheme() {
-  return localStorage.getItem("vf_theme") || "light"; // WHITE MODE DEFAULT!
-}
+  const state = {
+    activeView: "home",
+    activeTab: "text",
+    selectedFile: null,
+    selectedFileObjectUrl: null,
+    currentReport: null,
+    history: {
+      type: "all",
+      status: "",
+      q: "",
+      page: 1,
+      pageSize: 8,
+      totalPages: 1,
+      clearArmed: false,
+      clearTimer: null,
+    },
+    aboutLoaded: false,
+    isBusy: false,
+  };
 
-function applyTheme(theme) {
-  document.documentElement.setAttribute("data-theme", theme);
-  localStorage.setItem("vf_theme", theme);
-  
-  const themeIcon = document.getElementById("themeIcon");
-  const themeLabel = document.getElementById("themeLabel");
+  // Cached DOM references (resolved on DOMContentLoaded)
+  const dom = {};
 
-  if (themeIcon && themeLabel) {
-    if (theme === "dark") {
-      themeIcon.innerHTML = `<svg class="w-3.5 h-3.5 text-indigo-400 transition-transform duration-300" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"></path></svg>`;
-      themeLabel.textContent = "Dark";
-    } else {
-      themeIcon.innerHTML = `<svg class="w-3.5 h-3.5 text-amber-500 transition-transform duration-300" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="4"></circle><path d="M12 2v2"></path><path d="M12 20v2"></path><path d="m4.93 4.93 1.41 1.41"></path><path d="m17.66 17.66 1.41 1.41"></path><path d="M2 12h2"></path><path d="M20 12h2"></path><path d="m6.34 17.66-1.41 1.41"></path><path d="m19.07 4.93-1.41 1.41"></path></svg>`;
-      themeLabel.textContent = "Light";
+  function $(id) {
+    return document.getElementById(id);
+  }
+
+  function escapeHtml(value) {
+    if (value === null || value === undefined) return "";
+    return String(value)
+      .replace(/&/g, "&amp;")
+      .replace(/</g, "&lt;")
+      .replace(/>/g, "&gt;")
+      .replace(/"/g, "&quot;")
+      .replace(/'/g, "&#39;");
+  }
+
+  function sanitizeHttpUrl(raw) {
+    if (!raw || typeof raw !== "string") return "";
+    try {
+      const parsed = new URL(raw.trim());
+      if (parsed.protocol === "http:" || parsed.protocol === "https:") {
+        return parsed.href;
+      }
+      return "";
+    } catch {
+      return "";
     }
   }
 
-  updateTabStyles();
-}
+  function formatTimestamp(isoString) {
+    if (!isoString) return "";
+    try {
+      const dt = new Date(isoString);
+      if (Number.isNaN(dt.getTime())) return String(isoString);
+      return dt.toLocaleString(undefined, {
+        year: "numeric",
+        month: "short",
+        day: "numeric",
+        hour: "2-digit",
+        minute: "2-digit",
+      });
+    } catch {
+      return String(isoString);
+    }
+  }
 
-function toggleTheme() {
-  const current = document.documentElement.getAttribute("data-theme") || "light";
-  const next = current === "light" ? "dark" : "light";
+  function formatRelativeDate(isoString) {
+    if (!isoString) return "";
+    try {
+      const dt = new Date(isoString);
+      if (Number.isNaN(dt.getTime())) return "";
+      const diffSec = Math.floor((Date.now() - dt.getTime()) / 1000);
+      if (diffSec < 60) return "Just now";
+      if (diffSec < 3600) return `${Math.floor(diffSec / 60)}m ago`;
+      if (diffSec < 86400) return `${Math.floor(diffSec / 3600)}h ago`;
+      if (diffSec < 604800) return `${Math.floor(diffSec / 86400)}d ago`;
+      return dt.toLocaleDateString(undefined, { month: "short", day: "numeric", year: "numeric" });
+    } catch {
+      return "";
+    }
+  }
 
-  // Hardware-accelerated View Transitions API (zero mid-transition lag, zero out-of-sync boxes)
-  if (typeof document.startViewTransition === "function" && !window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
-    document.documentElement.classList.add("theme-instant-swap");
-    const vt = document.startViewTransition(() => {
-      applyTheme(next);
+  function detectClientLanguage(text) {
+    if (!text || !text.trim()) {
+      return { code: "auto", label: "Auto (EN / BN)" };
+    }
+    const bnMatches = text.match(BANGLA_CHAR_RE);
+    const bnCount = bnMatches ? bnMatches.length : 0;
+    const latinMatches = text.match(/[A-Za-z]/g);
+    const latinCount = latinMatches ? latinMatches.length : 0;
+    if (bnCount > 0 && bnCount >= Math.max(2, latinCount * 0.25)) {
+      return { code: "bn", label: "Bangla (Detected)" };
+    }
+    if (latinCount > 0) {
+      return { code: "en", label: "English (Detected)" };
+    }
+    return { code: "auto", label: "Auto (EN / BN)" };
+  }
+
+  function updateDetectedLanguageBadge() {
+    if (!dom.detectedLangText) return;
+    if (state.activeTab === "image") {
+      dom.detectedLangText.textContent = "Modality: JPEG / PNG / WEBP";
+      return;
+    }
+    if (state.activeTab === "url") {
+      dom.detectedLangText.textContent = "Language: Auto on Extract";
+      return;
+    }
+    const detected = detectClientLanguage(dom.textClaimInput ? dom.textClaimInput.value : "");
+    dom.detectedLangText.textContent = `Language: ${detected.label}`;
+  }
+
+  // =========================================================
+  // THEME SWITCHING (VIEW TRANSITIONS API + ZERO FLICKER)
+  // =========================================================
+  let intendedTheme =
+    document.documentElement.getAttribute("data-theme") === "dark" ? "dark" : "light";
+
+  function applyTheme(nextTheme) {
+    intendedTheme = nextTheme;
+    const html = document.documentElement;
+    const commitTheme = () => {
+      html.classList.add("theme-instant-swap");
+      html.setAttribute("data-theme", nextTheme);
+      localStorage.setItem("vf_theme", nextTheme);
       if (typeof window.refreshBackgroundTheme === "function") {
         window.refreshBackgroundTheme();
       }
-      void document.documentElement.offsetHeight;
-    });
-    vt.finished.finally(() => {
-      document.documentElement.classList.remove("theme-instant-swap");
-    });
-  } else {
-    applyTheme(next);
-    if (typeof window.refreshBackgroundTheme === "function") {
-      window.refreshBackgroundTheme();
-    }
-  }
-}
+      window.requestAnimationFrame(() => {
+        window.requestAnimationFrame(() => {
+          html.classList.remove("theme-instant-swap");
+        });
+      });
+    };
 
-function updateTabStyles() {
-  updateLiveLanguageDetection();
-  setInputMode(inputMode);
-}
-
-// -------------------------------------------------------------
-// CHARACTER COUNT, AUTO LANGUAGE DETECTION & SHORTCUTS
-// -------------------------------------------------------------
-function detectLanguageFromText(text) {
-  if (!text || !text.trim()) return "auto";
-  let bnCount = 0;
-  let enCount = 0;
-  for (let i = 0; i < text.length; i++) {
-    const code = text.charCodeAt(i);
-    if (code >= 0x0980 && code <= 0x09ff) {
-      bnCount++;
-    } else if ((code >= 65 && code <= 90) || (code >= 97 && code <= 122)) {
-      enCount++;
-    }
-  }
-  if (bnCount === 0 && enCount === 0) return "auto";
-  if (bnCount > 0 && (enCount === 0 || (bnCount / (bnCount + enCount)) >= 0.3)) {
-    return "bn";
-  }
-  return "en";
-}
-
-function detectLanguageHintFromUrl(url) {
-  if (!url || !url.trim()) return "auto";
-  const lower = url.toLowerCase();
-  const bnHints = [
-    "prothomalo", "jugantor", "kalerkantho", "ittefaq", "samakal",
-    "banglatribune", "jagonews24", "somoynews", "dhakapost", "risingbd",
-    "mzamin", "dailyinqilab", "amadershomoy", "bd-pratidin", "kalbela",
-    "/bengali", "/bangla", "/bn/", "%e0%a6", "%e0%a7"
-  ];
-  return bnHints.some(hint => lower.includes(hint)) ? "bn" : "auto";
-}
-
-function updateLiveLanguageDetection() {
-  const badge = document.getElementById("langSelector");
-  const dot = document.getElementById("langAutoDot");
-  const label = document.getElementById("langAutoText");
-
-  if (!badge || !dot || !label) return;
-
-  badge.classList.remove("badge-indigo", "badge-emerald", "badge-sky");
-
-  if (inputMode === "url") {
-    const urlVal = document.getElementById("newsUrlInput") ? document.getElementById("newsUrlInput").value.trim() : "";
-    const urlHint = detectLanguageHintFromUrl(urlVal);
-    selectedLang = "auto"; // Backend inspects actual scraped article text
-    if (urlHint === "bn") {
-      badge.classList.add("badge-emerald");
-      dot.className = "w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse";
-      label.textContent = "Detected: বাংলা • URL";
-    } else if (urlVal.length > 0) {
-      badge.classList.add("badge-sky");
-      dot.className = "w-1.5 h-1.5 rounded-full bg-sky-500 animate-pulse";
-      label.textContent = "Auto-Detect on Scrape";
-    } else {
-      badge.classList.add("badge-indigo");
-      dot.className = "w-1.5 h-1.5 rounded-full bg-indigo-500 animate-pulse";
-      label.textContent = "Auto-Detect: EN / বাংলা";
-    }
-    return;
-  }
-
-  const textVal = document.getElementById("newsInput") ? document.getElementById("newsInput").value : "";
-  const detected = detectLanguageFromText(textVal);
-  selectedLang = detected;
-
-  if (detected === "bn") {
-    badge.classList.add("badge-emerald");
-    dot.className = "w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse";
-    label.textContent = "Detected: বাংলা (Bangla)";
-  } else if (detected === "en") {
-    badge.classList.add("badge-sky");
-    dot.className = "w-1.5 h-1.5 rounded-full bg-sky-500 animate-pulse";
-    label.textContent = "Detected: English";
-  } else {
-    badge.classList.add("badge-indigo");
-    dot.className = "w-1.5 h-1.5 rounded-full bg-indigo-500 animate-pulse";
-    label.textContent = "Auto-Detect: EN / বাংলা";
-  }
-}
-
-function handleTextInput() {
-  updateCharCount();
-  updateLiveLanguageDetection();
-}
-
-function updateCharCount() {
-  const input = document.getElementById("newsInput");
-  const countEl = document.getElementById("charCount");
-  if (input && countEl) {
-    countEl.textContent = `${input.value.length} chars`;
-  }
-}
-
-document.addEventListener("keydown", function(e) {
-  if ((e.ctrlKey || e.metaKey) && e.key === "Enter") {
-    e.preventDefault();
-    verifyNews();
-  }
-});
-
-// -------------------------------------------------------------
-// BACKEND API STATUS
-// -------------------------------------------------------------
-async function initDashboard() {
-  applyTheme(getStoredTheme());
-  if (typeof window.setBackgroundPattern === "function") {
-    window.setBackgroundPattern(localStorage.getItem("vf_bg_pattern") || "grid");
-  }
-
-  // Setup drag-and-drop feedback for image forensics
-  const dropzone = document.getElementById("imageDropzone");
-  const fileInput = document.getElementById("imageFileInput");
-  if (dropzone && fileInput) {
-    dropzone.addEventListener("dragover", (e) => {
-      e.preventDefault();
-      dropzone.classList.add("border-violet-500", "bg-violet-50/50");
-    });
-    dropzone.addEventListener("dragleave", (e) => {
-      e.preventDefault();
-      dropzone.classList.remove("border-violet-500", "bg-violet-50/50");
-    });
-    dropzone.addEventListener("drop", (e) => {
-      e.preventDefault();
-      dropzone.classList.remove("border-violet-500", "bg-violet-50/50");
-      if (e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files.length > 0) {
-        fileInput.files = e.dataTransfer.files;
-        previewSelectedImage();
+    if (typeof document.startViewTransition === "function") {
+      try {
+        document.startViewTransition(commitTheme);
+        return;
+      } catch {
+        // Fallback below
       }
-    });
-  }
-
-  const dot = document.getElementById("statusDot");
-  const text = document.getElementById("statusText");
-
-  try {
-    const res = await fetch(`${API_BASE}/openapi.json`);
-    if (!res.ok) throw new Error("API unreachable");
-    if (dot) dot.className = "w-2 h-2 rounded-full bg-emerald-500 shadow-[0_0_8px_rgba(16,185,129,0.6)] animate-pulse";
-    if (text) text.textContent = "Engine Online";
-  } catch (err) {
-    if (dot) dot.className = "w-2 h-2 rounded-full bg-zinc-400";
-    if (text) text.textContent = "Engine Offline";
-  }
-}
-
-function setLanguage(lang) {
-  selectedLang = lang;
-  updateLiveLanguageDetection();
-}
-
-function setInputMode(mode) {
-  inputMode = mode;
-  const tabText = document.getElementById("tabText");
-  const tabUrl = document.getElementById("tabUrl");
-  const tabImage = document.getElementById("tabImage");
-
-  const textContainer = document.getElementById("textInputContainer");
-  const urlContainer = document.getElementById("urlInputContainer");
-  const imageContainer = document.getElementById("imageInputContainer");
-  const langSelector = document.getElementById("langSelector");
-  const btnLabel = document.getElementById("btnLabel");
-
-  const tabs = [
-    { el: tabText, id: "text" },
-    { el: tabUrl, id: "url" },
-    { el: tabImage, id: "image" }
-  ];
-
-  tabs.forEach(t => {
-    if (!t.el) return;
-    if (t.id === mode) {
-      t.el.style.background = "var(--tab-active-bg)";
-      t.el.style.color = "var(--tab-active-text)";
-      t.el.style.boxShadow = "var(--tab-active-shadow)";
-      t.el.style.fontWeight = "600";
-    } else {
-      t.el.style.background = "transparent";
-      t.el.style.color = "var(--tab-inactive-text)";
-      t.el.style.boxShadow = "none";
-      t.el.style.fontWeight = "500";
     }
-  });
-
-  if (textContainer) textContainer.classList.toggle("hidden", mode !== "text");
-  if (urlContainer) urlContainer.classList.toggle("hidden", mode !== "url");
-  if (imageContainer) imageContainer.classList.toggle("hidden", mode !== "image");
-  if (langSelector) langSelector.classList.toggle("hidden", mode === "image");
-
-  if (btnLabel) {
-    btnLabel.textContent = mode === "image" ? "Analyze Image Forensics" : "Analyze & Verify Claim";
+    commitTheme();
   }
 
-  updateLiveLanguageDetection();
-}
+  function toggleTheme() {
+    applyTheme(intendedTheme === "dark" ? "light" : "dark");
+  }
 
-function previewSelectedImage() {
-  const fileInput = document.getElementById("imageFileInput");
-  const wrapper = document.getElementById("imagePreviewWrapper");
-  const preview = document.getElementById("imagePreview");
-  const fileInfo = document.getElementById("imageFileInfo");
+  // =========================================================
+  // SPA ROUTING & VIEW MANAGEMENT
+  // =========================================================
+  function switchView(viewName, { pushHash = true, resultId = null } = {}) {
+    state.activeView = viewName;
 
-  if (fileInput && fileInput.files && fileInput.files[0]) {
-    const file = fileInput.files[0];
+    const views = {
+      home: dom.viewHome,
+      result: dom.viewResult,
+      history: dom.viewHistory,
+      about: dom.viewAbout,
+    };
+
+    Object.entries(views).forEach(([key, el]) => {
+      if (!el) return;
+      el.classList.toggle("hidden", key !== viewName);
+    });
+
+    // Update top nav active indicator ("result" maps cleanly under no active tab or Home)
+    document.querySelectorAll(".vf-nav-link").forEach((btn) => {
+      const target = btn.getAttribute("data-nav");
+      btn.classList.toggle("active", target === viewName);
+    });
+
+    if (pushHash) {
+      let nextHash = `#${viewName}`;
+      if (viewName === "result" && resultId) {
+        nextHash = `#result/${encodeURIComponent(resultId)}`;
+      }
+      if (window.location.hash !== nextHash) {
+        window.history.pushState(null, "", nextHash);
+      }
+    }
+
+    if (viewName === "history") {
+      loadHistory();
+    } else if (viewName === "about") {
+      loadAboutInfo();
+    }
+
+    window.scrollTo({ top: 0, behavior: "smooth" });
+  }
+
+  function handleHashNavigation() {
+    const hash = window.location.hash || "#home";
+    if (hash.startsWith("#history")) {
+      switchView("history", { pushHash: false });
+    } else if (hash.startsWith("#about")) {
+      switchView("about", { pushHash: false });
+    } else if (hash.startsWith("#result/")) {
+      const id = decodeURIComponent(hash.slice("#result/".length));
+      if (id && /^[a-f0-9_-]{6,64}$/i.test(id)) {
+        openSavedReport(id, { pushHash: false });
+      } else {
+        switchView("home", { pushHash: false });
+      }
+    } else {
+      switchView("home", { pushHash: false });
+    }
+  }
+
+  // =========================================================
+  // HOME MODALITY TABS & LOADING / ERROR HELPERS
+  // =========================================================
+  function switchTab(tabName) {
+    state.activeTab = tabName;
+    hideHomeError();
+
+    const tabs = {
+      text: dom.tabBtnText,
+      url: dom.tabBtnUrl,
+      image: dom.tabBtnImage,
+    };
+    const panels = {
+      text: dom.panelText,
+      url: dom.panelUrl,
+      image: dom.panelImage,
+    };
+
+    Object.entries(tabs).forEach(([key, btn]) => {
+      if (!btn) return;
+      const isActive = key === tabName;
+      btn.classList.toggle("active", isActive);
+      btn.setAttribute("aria-selected", isActive ? "true" : "false");
+    });
+
+    Object.entries(panels).forEach(([key, panel]) => {
+      if (!panel) return;
+      panel.classList.toggle("hidden", key !== tabName);
+    });
+
+    updateDetectedLanguageBadge();
+  }
+
+  function setBusy(busy, titleText = "Running verification analysis...", subText = "Querying model inference and evidence sources.") {
+    state.isBusy = busy;
+
+    [dom.analyzeTextBtn, dom.analyzeUrlBtn, dom.previewUrlBtn, dom.analyzeImageBtn].forEach((btn) => {
+      if (btn) btn.disabled = busy;
+    });
+
+    if (dom.homeLoadingBox) {
+      dom.homeLoadingBox.classList.toggle("hidden", !busy);
+    }
+    if (dom.homeLoadingTitle && titleText) {
+      dom.homeLoadingTitle.textContent = titleText;
+    }
+    if (dom.homeLoadingSub && subText) {
+      dom.homeLoadingSub.textContent = subText;
+    }
+  }
+
+  function showHomeError(message) {
+    if (!dom.homeErrorBox || !dom.homeErrorMsg) return;
+    dom.homeErrorMsg.textContent = message || "An unexpected error occurred while running verification.";
+    dom.homeErrorBox.classList.remove("hidden");
+  }
+
+  function hideHomeError() {
+    if (!dom.homeErrorBox) return;
+    dom.homeErrorBox.classList.add("hidden");
+  }
+
+  // =========================================================
+  // HEALTH & ABOUT HYDRATION
+  // =========================================================
+  async function refreshHealthStatus() {
+    if (!dom.navHealthDot || !dom.navHealthLabel) return;
+    try {
+      const data = await window.VerifactApi.getHealth();
+      const m = (data && data.models_status) || {};
+      const allTextReady = Boolean(m.english_model_loaded && m.bangla_model_loaded);
+      const partialReady = Boolean(m.image_model_loaded || m.english_model_loaded || m.bangla_model_loaded);
+
+      if (allTextReady) {
+        dom.navHealthDot.className = "w-2 h-2 rounded-full bg-emerald-500";
+        dom.navHealthLabel.textContent = "All Engines Ready";
+      } else if (partialReady) {
+        dom.navHealthDot.className = "w-2 h-2 rounded-full bg-amber-500";
+        dom.navHealthLabel.textContent = "ELA + Retrieval Ready";
+      } else {
+        dom.navHealthDot.className = "w-2 h-2 rounded-full bg-amber-500";
+        dom.navHealthLabel.textContent = "Retrieval Mode";
+      }
+    } catch {
+      dom.navHealthDot.className = "w-2 h-2 rounded-full bg-red-500";
+      dom.navHealthLabel.textContent = "API Offline";
+    }
+  }
+
+  async function loadAboutInfo() {
+    if (!dom.aboutComponentsGrid) return;
+    dom.aboutComponentsGrid.innerHTML =
+      '<div class="vf-card-subtle p-4 text-[var(--text-muted)]">Loading runtime status...</div>';
+
+    try {
+      const info = await window.VerifactApi.getAboutInfo();
+      state.aboutLoaded = true;
+
+      if (dom.aboutVersionBadge) {
+        dom.aboutVersionBadge.textContent = `${info.project_name || "Verifact AI"} v${info.version || "2.1.0"}`;
+      }
+
+      const models = info.models || {};
+      const retrieval = info.retrieval || {};
+      const storage = info.storage || {};
+
+      const cards = [
+        {
+          title: "English Classifier",
+          status: models.english_classifier && models.english_classifier.loaded ? "Loaded" : "Not Trained on Disk",
+          ok: Boolean(models.english_classifier && models.english_classifier.loaded),
+          detail: (models.english_classifier && models.english_classifier.architecture) || "TF-IDF + LogisticRegression",
+          meta: (models.english_classifier && models.english_classifier.dataset_target) || "ISOT Dataset",
+        },
+        {
+          title: "Bangla Classifier",
+          status: models.bangla_classifier && models.bangla_classifier.loaded ? "Loaded" : "Not Trained on Disk",
+          ok: Boolean(models.bangla_classifier && models.bangla_classifier.loaded),
+          detail: (models.bangla_classifier && models.bangla_classifier.architecture) || "Word+Char TF-IDF + LR",
+          meta: (models.bangla_classifier && models.bangla_classifier.dataset_target) || "BanFakeNews Dataset",
+        },
+        {
+          title: "Image Forensics (ELA)",
+          status: models.image_forensics && models.image_forensics.loaded ? "ML Model Loaded" : "Heuristic Mode",
+          ok: Boolean(models.image_forensics && models.image_forensics.loaded),
+          detail: (models.image_forensics && models.image_forensics.architecture) || "JPEG ELA + Classifier",
+          meta: `Mode: ${(models.image_forensics && models.image_forensics.active_mode) || "heuristic"}`,
+        },
+        {
+          title: "Local Corpus Index",
+          status:
+            (retrieval.english_indexed_articles || 0) + (retrieval.bangla_indexed_articles || 0) > 0
+              ? "Indexed"
+              : "0 Local CSV Records",
+          ok: (retrieval.english_indexed_articles || 0) + (retrieval.bangla_indexed_articles || 0) > 0,
+          detail: `EN: ${retrieval.english_indexed_articles || 0} | BN: ${retrieval.bangla_indexed_articles || 0}`,
+          meta: "Fallback: DuckDuckGo Live Search",
+        },
+        {
+          title: "Article Extraction",
+          status: "Active (SSRF-Guarded)",
+          ok: true,
+          detail: retrieval.web_fallback || "Trafilatura + Private IP Guard",
+          meta: "HTTP / HTTPS public URLs",
+        },
+        {
+          title: "Persistent Storage",
+          status: "Active",
+          ok: true,
+          detail: storage.engine || "SQLite + Local Uploads",
+          meta: `${storage.total_saved_verifications ?? 0} saved verification report(s)`,
+        },
+      ];
+
+      dom.aboutComponentsGrid.innerHTML = cards
+        .map((card) => {
+          const pillCls = card.ok ? "status-supported" : "status-inconclusive";
+          return `
+            <div class="vf-card-subtle p-4 space-y-2">
+              <div class="flex items-center justify-between gap-2">
+                <span class="font-semibold text-[var(--text-main)]">${escapeHtml(card.title)}</span>
+                <span class="${pillCls} px-2 py-0.5 rounded-full text-[11px] font-semibold shrink-0">${escapeHtml(card.status)}</span>
+              </div>
+              <p class="text-[var(--text-secondary)] leading-snug">${escapeHtml(card.detail)}</p>
+              <p class="text-[11px] text-[var(--text-muted)]">${escapeHtml(card.meta)}</p>
+            </div>
+          `;
+        })
+        .join("");
+
+      if (dom.aboutTechStack && Array.isArray(info.technologies)) {
+        dom.aboutTechStack.innerHTML = info.technologies
+          .map(
+            (tech) =>
+              `<span class="px-2 py-0.5 rounded bg-[var(--bg-subtle)] border border-[var(--card-border)] text-[var(--text-secondary)]">${escapeHtml(tech)}</span>`
+          )
+          .join("");
+      }
+    } catch (err) {
+      dom.aboutComponentsGrid.innerHTML = `<div class="vf-card-subtle p-4 text-xs text-red-600 dark:text-red-400">Could not load system status: ${escapeHtml(err.message)}</div>`;
+    }
+  }
+
+  // =========================================================
+  // MODALITY 1: TEXT / HEADLINE VERIFICATION
+  // =========================================================
+  async function handleAnalyzeText() {
+    if (state.isBusy) return;
+    hideHomeError();
+
+    const text = (dom.textClaimInput && dom.textClaimInput.value ? dom.textClaimInput.value : "").trim();
+    if (text.length < 3) {
+      showHomeError("Please enter a news headline or claim of at least 3 characters before analyzing.");
+      return;
+    }
+
+    setBusy(true, "Analyzing claim...", "Running bilingual detection, classification, and evidence retrieval.");
+    try {
+      const report = await window.VerifactApi.verifyText(text, "auto");
+      renderReport(report);
+      switchView("result", { resultId: report.verification_id });
+    } catch (err) {
+      showHomeError(err.message || "Failed to analyze claim.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  // =========================================================
+  // MODALITY 2: ARTICLE URL VERIFICATION & PREVIEW
+  // =========================================================
+  function validateUrlInput(rawUrl) {
+    const trimmed = (rawUrl || "").trim();
+    if (!trimmed) {
+      return { valid: false, message: "Please enter an article URL starting with https:// or http://." };
+    }
+    const safeUrl = sanitizeHttpUrl(trimmed);
+    if (!safeUrl) {
+      return { valid: false, message: "Invalid URL format. Use a full URL such as https://example.com/article." };
+    }
+    try {
+      const parsed = new URL(safeUrl);
+      const host = parsed.hostname.toLowerCase();
+      if (
+        host === "localhost" ||
+        host === "127.0.0.1" ||
+        host === "0.0.0.0" ||
+        host === "::1" ||
+        host.endsWith(".local") ||
+        /^10\./.test(host) ||
+        /^192\.168\./.test(host) ||
+        /^172\.(1[6-9]|2\d|3[01])\./.test(host)
+      ) {
+        return { valid: false, message: "Localhost and private network URLs are blocked by SSRF security controls." };
+      }
+      return { valid: true, url: safeUrl };
+    } catch {
+      return { valid: false, message: "Could not parse the entered URL." };
+    }
+  }
+
+  function updateUrlFeedback() {
+    if (!dom.urlInput || !dom.urlValidationMsg) return;
+    const raw = dom.urlInput.value.trim();
+    if (!raw) {
+      dom.urlValidationMsg.textContent =
+        "Public article URLs only. Private, loopback, and local network addresses are blocked for security.";
+      dom.urlValidationMsg.className = "text-xs text-[var(--text-muted)]";
+      return;
+    }
+    const check = validateUrlInput(raw);
+    if (!check.valid) {
+      dom.urlValidationMsg.textContent = check.message;
+      dom.urlValidationMsg.className = "text-xs text-red-600 dark:text-red-400";
+    } else {
+      dom.urlValidationMsg.textContent = "Valid public URL format ready for extraction.";
+      dom.urlValidationMsg.className = "text-xs text-emerald-700 dark:text-emerald-400";
+    }
+  }
+
+  async function handlePreviewUrl() {
+    if (state.isBusy) return;
+    hideHomeError();
+
+    const check = validateUrlInput(dom.urlInput ? dom.urlInput.value : "");
+    if (!check.valid) {
+      updateUrlFeedback();
+      showHomeError(check.message);
+      return;
+    }
+
+    setBusy(true, "Extracting article preview...", "Validating URL safety and parsing article metadata.");
+    try {
+      const preview = await window.VerifactApi.previewUrl(check.url, "auto");
+      if (dom.urlPreviewCard) {
+        dom.urlPreviewCard.classList.remove("hidden");
+        dom.urlPreviewTitle.textContent = preview.title || "Untitled Article";
+        const metaParts = [preview.domain, preview.publication_date, `${preview.word_count || 0} words`, preview.detected_language].filter(Boolean);
+        dom.urlPreviewMeta.textContent = metaParts.join(" • ");
+        dom.urlPreviewSummary.textContent = preview.summary || "No preview text extracted.";
+      }
+    } catch (err) {
+      showHomeError(err.message || "Could not extract article preview from this URL.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function handleAnalyzeUrl() {
+    if (state.isBusy) return;
+    hideHomeError();
+
+    const check = validateUrlInput(dom.urlInput ? dom.urlInput.value : "");
+    if (!check.valid) {
+      updateUrlFeedback();
+      showHomeError(check.message);
+      return;
+    }
+
+    setBusy(true, "Extracting and verifying article...", "Fetching article text and running cross-source evidence analysis.");
+    try {
+      const report = await window.VerifactApi.verifyUrl(check.url, "auto");
+      renderReport(report);
+      switchView("result", { resultId: report.verification_id });
+    } catch (err) {
+      showHomeError(err.message || "Failed to analyze article URL.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  // =========================================================
+  // MODALITY 3: IMAGE FORENSICS (ELA)
+  // =========================================================
+  function clearSelectedImage() {
+    if (state.selectedFileObjectUrl) {
+      URL.revokeObjectURL(state.selectedFileObjectUrl);
+    }
+    state.selectedFile = null;
+    state.selectedFileObjectUrl = null;
+    if (dom.imageFileInput) dom.imageFileInput.value = "";
+    if (dom.imagePreviewThumb) dom.imagePreviewThumb.src = "";
+    if (dom.imagePreviewCard) dom.imagePreviewCard.classList.add("hidden");
+    if (dom.imageDropzone) dom.imageDropzone.classList.remove("hidden");
+  }
+
+  function selectImageFile(file) {
+    hideHomeError();
+    if (!file) return;
+
+    const isValidType =
+      ALLOWED_IMAGE_EXTS.test(file.name || "") ||
+      ["image/jpeg", "image/jpg", "image/png", "image/webp"].includes(file.type);
+    if (!isValidType) {
+      showHomeError("Unsupported image format. Please select a JPG, JPEG, PNG, or WEBP file.");
+      return;
+    }
+
+    if (file.size > MAX_IMAGE_BYTES) {
+      showHomeError("Image exceeds the 5 MB upload limit. Please select a smaller file.");
+      return;
+    }
+
+    if (state.selectedFileObjectUrl) {
+      URL.revokeObjectURL(state.selectedFileObjectUrl);
+    }
+
+    state.selectedFile = file;
+    const objUrl = URL.createObjectURL(file);
+    state.selectedFileObjectUrl = objUrl;
+
+    if (dom.imagePreviewThumb) dom.imagePreviewThumb.src = objUrl;
+    if (dom.imagePreviewName) dom.imagePreviewName.textContent = file.name || "pasted_image.png";
+
     const sizeKb = (file.size / 1024).toFixed(1);
-    if (fileInfo) fileInfo.textContent = `${file.name} (${sizeKb} KB)`;
-    if (preview) preview.src = URL.createObjectURL(file);
-    if (wrapper) wrapper.classList.remove("hidden");
-  } else {
-    if (preview) preview.src = "";
-    if (fileInfo) fileInfo.textContent = "";
-    if (wrapper) wrapper.classList.add("hidden");
+    if (dom.imagePreviewMeta) dom.imagePreviewMeta.textContent = `${sizeKb} KB • Inspecting dimensions...`;
+
+    const probe = new Image();
+    probe.onload = () => {
+      if (dom.imagePreviewMeta) {
+        dom.imagePreviewMeta.textContent = `${probe.naturalWidth} x ${probe.naturalHeight} px • ${sizeKb} KB`;
+      }
+    };
+    probe.src = objUrl;
+
+    if (dom.imageDropzone) dom.imageDropzone.classList.add("hidden");
+    if (dom.imagePreviewCard) dom.imagePreviewCard.classList.remove("hidden");
   }
-}
 
-function clearImagePreview() {
-  const fileInput = document.getElementById("imageFileInput");
-  const preview = document.getElementById("imagePreview");
-  const wrapper = document.getElementById("imagePreviewWrapper");
-  const fileInfo = document.getElementById("imageFileInfo");
+  async function handleAnalyzeImage() {
+    if (state.isBusy) return;
+    hideHomeError();
 
-  if (fileInput) fileInput.value = "";
-  if (preview) preview.src = "";
-  if (fileInfo) fileInfo.textContent = "";
-  if (wrapper) wrapper.classList.add("hidden");
-}
+    if (!state.selectedFile) {
+      showHomeError("Please upload or drop an image first.");
+      return;
+    }
 
-function loadSample(lang) {
-  setInputMode("text");
-  const input = document.getElementById("newsInput");
-  if (input) {
-    if (lang === "en") {
-      input.value = "NASA scientists confirm discovery of definitive evidence of subterranean water ice reserves on the Moon ahead of upcoming manned lunar explorations.";
-    } else {
-      input.value = "বাংলাদেশ ব্যাংক নতুন মুদ্রানীতি ঘোষণা করেছে এবং মূল্যস্ফীতি নিয়ন্ত্রণে নীতিগত সুদের হার ৫০ ভিত্তি পয়েন্ট বাড়ানোর সিদ্ধান্ত নিয়েছে।";
+    const quality = dom.elaQualitySlider ? Number(dom.elaQualitySlider.value) || 90 : 90;
+    setBusy(true, "Computing Error Level Analysis...", "Extracting metadata, recompression residuals, and forensic signals.");
+    try {
+      const report = await window.VerifactApi.verifyImage(state.selectedFile, quality);
+      renderReport(report);
+      switchView("result", { resultId: report.verification_id });
+    } catch (err) {
+      showHomeError(err.message || "Failed to analyze uploaded image.");
+    } finally {
+      setBusy(false);
     }
   }
-  handleTextInput();
-}
 
-function clearAll() {
-  const textInput = document.getElementById("newsInput");
-  const urlInput = document.getElementById("newsUrlInput");
-  const resultSec = document.getElementById("resultSection");
-  const errBox = document.getElementById("errorBox");
-
-  if (textInput) textInput.value = "";
-  if (urlInput) urlInput.value = "";
-  clearImagePreview();
-  if (resultSec) resultSec.classList.add("hidden");
-  if (errBox) errBox.classList.add("hidden");
-  handleTextInput();
-}
-
-async function verifyNews() {
-  const errorBox = document.getElementById("errorBox");
-  const resultSection = document.getElementById("resultSection");
-  const verifyBtn = document.getElementById("verifyBtn");
-  const btnLabel = document.getElementById("btnLabel");
-  const btnSpinner = document.getElementById("btnSpinner");
-
-  if (errorBox) errorBox.classList.add("hidden");
-
-  const textVal = document.getElementById("newsInput") ? document.getElementById("newsInput").value.trim() : "";
-  const urlVal = document.getElementById("newsUrlInput") ? document.getElementById("newsUrlInput").value.trim() : "";
-  const fileInput = document.getElementById("imageFileInput");
-  const imageFile = fileInput && fileInput.files && fileInput.files[0] ? fileInput.files[0] : null;
-
-  if (inputMode === "text" && !textVal) {
-    if (errorBox) {
-      errorBox.innerHTML = `
-        <svg class="w-4 h-4 text-rose-500 shrink-0 mt-0.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3Z"></path><line x1="12" y1="9" x2="12" y2="13"></line><line x1="12" y1="17" x2="12.01" y2="17"></line></svg>
-        <span>Please enter a news claim or article text before verifying.</span>
-      `;
-      errorBox.classList.remove("hidden");
+  // =========================================================
+  // REPORT RENDERING (TEXT / URL / IMAGE)
+  // =========================================================
+  function getVerdictStyleMeta(verdict) {
+    switch ((verdict || "").toUpperCase()) {
+      case "SUPPORTED":
+        return {
+          statusCls: "status-supported",
+          textCls: "verdict-text-supported",
+          iconBgCls: "verdict-icon-bg-supported",
+          iconSvg: `<svg class="w-7 h-7" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><path d="m9 12 2 2 4-4"/></svg>`,
+        };
+      case "FALSE":
+        return {
+          statusCls: "status-false",
+          textCls: "verdict-text-false",
+          iconBgCls: "verdict-icon-bg-false",
+          iconSvg: `<svg class="w-7 h-7" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="m15 9-6 6"/><path d="m9 9 6 6"/></svg>`,
+        };
+      case "MISLEADING":
+        return {
+          statusCls: "status-misleading",
+          textCls: "verdict-text-misleading",
+          iconBgCls: "verdict-icon-bg-misleading",
+          iconSvg: `<svg class="w-7 h-7" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3Z"/><path d="M12 9v4"/><path d="M12 17h.01"/></svg>`,
+        };
+      case "INCONCLUSIVE":
+        return {
+          statusCls: "status-inconclusive",
+          textCls: "verdict-text-inconclusive",
+          iconBgCls: "verdict-icon-bg-inconclusive",
+          iconSvg: `<svg class="w-7 h-7" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3"/><path d="M12 17h.01"/></svg>`,
+        };
+      default:
+        return {
+          statusCls: "status-unverified",
+          textCls: "verdict-text-unverified",
+          iconBgCls: "verdict-icon-bg-unverified",
+          iconSvg: `<svg class="w-7 h-7" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><line x1="12" y1="16" x2="12" y2="12"/><line x1="12" y1="8" x2="12.01" y2="8"/></svg>`,
+        };
     }
-    return;
-  }
-  if (inputMode === "url" && !urlVal) {
-    if (errorBox) {
-      errorBox.innerHTML = `
-        <svg class="w-4 h-4 text-rose-500 shrink-0 mt-0.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3Z"></path><line x1="12" y1="9" x2="12" y2="13"></line><line x1="12" y1="17" x2="12.01" y2="17"></line></svg>
-        <span>Please enter a valid article URL before verifying.</span>
-      `;
-      errorBox.classList.remove("hidden");
-    }
-    return;
-  }
-  if (inputMode === "image" && !imageFile) {
-    if (errorBox) {
-      errorBox.innerHTML = `
-        <svg class="w-4 h-4 text-rose-500 shrink-0 mt-0.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3Z"></path><line x1="12" y1="9" x2="12" y2="13"></line><line x1="12" y1="17" x2="12.01" y2="17"></line></svg>
-        <span>Please select an image file before analyzing.</span>
-      `;
-      errorBox.classList.remove("hidden");
-    }
-    return;
   }
 
-  if (verifyBtn) verifyBtn.disabled = true;
-  if (btnLabel) btnLabel.textContent = "Analyzing...";
-  if (btnSpinner) btnSpinner.classList.remove("hidden");
+  function getRelationshipBadgeClass(relationship) {
+    const r = (relationship || "").toLowerCase();
+    if (r.includes("support")) return "status-supported";
+    if (r.includes("contradict")) return "status-false";
+    if (r.includes("insufficient")) return "status-inconclusive";
+    return "status-unverified";
+  }
 
-  try {
-    if (inputMode === "image") {
-      const formData = new FormData();
-      formData.append("file", imageFile);
+  function renderReport(report) {
+    if (!report || !report.result) return;
+    state.currentReport = report;
 
-      const response = await fetch(`${API_BASE}/predict-image?quality=90`, {
-        method: "POST",
-        body: formData,
-      });
-      const data = await response.json();
+    const r = report.result;
+    const vType = (report.verification_type || "text").toLowerCase();
+    const verdict = (r.verdict || "UNVERIFIED").toUpperCase();
+    const meta = getVerdictStyleMeta(verdict);
 
-      if (!response.ok) {
-        throw new Error(data.detail ? (typeof data.detail === "object" ? JSON.stringify(data.detail) : data.detail) : "Image analysis failed.");
+    // Header meta
+    if (dom.resTypeBadge) dom.resTypeBadge.textContent = vType.toUpperCase();
+    if (dom.resTimestamp) dom.resTimestamp.textContent = formatTimestamp(report.created_at);
+
+    // Verdict Summary Card
+    if (dom.resVerdictIconWrap) {
+      dom.resVerdictIconWrap.className = `w-14 h-14 rounded-full flex items-center justify-center shrink-0 ${meta.iconBgCls}`;
+    }
+    if (dom.resVerdictIconSvg) dom.resVerdictIconSvg.innerHTML = meta.iconSvg;
+
+    if (dom.resVerdictLabel) {
+      dom.resVerdictLabel.className = `text-2xl sm:text-3xl font-bold tracking-tight ${meta.textCls}`;
+      dom.resVerdictLabel.textContent = verdict;
+    }
+
+    if (dom.resPredictedClassBadge) {
+      dom.resPredictedClassBadge.className = `px-2.5 py-0.5 rounded-full text-xs font-semibold ${meta.statusCls}`;
+      dom.resPredictedClassBadge.textContent = r.status_label || r.predicted_class || verdict;
+    }
+
+    if (dom.resVerdictSubtitle) {
+      dom.resVerdictSubtitle.textContent = r.summary || "";
+    }
+
+    // Confidence box (honest N/A when null)
+    const hasConf = r.confidence_percent !== null && r.confidence_percent !== undefined;
+    if (dom.resConfidenceValue) {
+      dom.resConfidenceValue.textContent = hasConf ? `${Number(r.confidence_percent).toFixed(1)}%` : "N/A";
+    }
+    if (dom.resConfidenceNote) {
+      const technical = report.technical || {};
+      if (!hasConf) {
+        dom.resConfidenceNote.textContent = "Evidence / retrieval only";
+      } else if (vType === "image") {
+        dom.resConfidenceNote.textContent = technical.model_loaded
+          ? "Forensic classifier score (non-conclusive)"
+          : "Heuristic baseline score (non-conclusive)";
+      } else {
+        dom.resConfidenceNote.textContent = `Class: ${r.predicted_class || "Evaluated"}`;
+      }
+    }
+
+    // Submitted Content + Language
+    if (dom.resSubmittedContent) {
+      dom.resSubmittedContent.textContent = report.submitted_content || "";
+    }
+    if (dom.resDetectedLanguage) {
+      dom.resDetectedLanguage.textContent = report.language ? `Detected: ${report.language}` : "";
+    }
+
+    // Evidence Overview & AI Explanation
+    const ev = report.evidence || {};
+    const isImageReport = vType === "image";
+    if (dom.resEvidenceInsightsRow) {
+      dom.resEvidenceInsightsRow.classList.toggle("hidden", isImageReport);
+    }
+    if (dom.resTechnicalDetails) {
+      dom.resTechnicalDetails.open = false;
+    }
+    if (dom.resToggleReportBtn) {
+      const span = dom.resToggleReportBtn.querySelector("span");
+      if (span) span.textContent = "View Full Report";
+    }
+
+    if (!isImageReport) {
+      if (dom.resSupportingCount) dom.resSupportingCount.textContent = String(ev.supporting_sources ?? 0);
+      if (dom.resContradictingCount) dom.resContradictingCount.textContent = String(ev.contradicting_sources ?? 0);
+      if (dom.resUnverifiedCount) dom.resUnverifiedCount.textContent = String(ev.unverified_details ?? 0);
+
+      if (dom.resAiExplanation) {
+        dom.resAiExplanation.textContent = report.explanation || "";
       }
 
-      renderImageResults(data);
-      if (resultSection) resultSection.classList.remove("hidden");
-    } else {
-      const resolvedLang = inputMode === "text" ? detectLanguageFromText(textVal) : "auto";
-      const payload = {
-        text: inputMode === "text" ? textVal : null,
-        url: inputMode === "url" ? urlVal : null,
-        language: resolvedLang
-      };
-
-      const response = await fetch(`${API_BASE}/predict`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(payload)
-      });
-
-      const data = await response.json();
-      if (!response.ok) {
-        throw new Error(data.detail ? (typeof data.detail === "object" ? JSON.stringify(data.detail) : data.detail) : "Verification request failed.");
+      if (dom.resKeyInsightsList) {
+        const insights = Array.isArray(report.key_insights) ? report.key_insights : [];
+        dom.resKeyInsightsList.innerHTML = insights.length
+          ? insights
+              .map(
+                (item) => `
+                <li class="flex items-start gap-2">
+                  <svg class="w-4 h-4 mt-0.5 shrink-0 text-[var(--text-main)]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <path d="M22 11.08V12a10 10 0 1 1-5.93-9.14" />
+                    <polyline points="22 4 12 14.01 9 11.01" />
+                  </svg>
+                  <span>${escapeHtml(item)}</span>
+                </li>
+              `
+              )
+              .join("")
+          : '<li class="text-[var(--text-muted)]">No extra pattern signals recorded.</li>';
       }
-
-      renderResults(data);
-      if (resultSection) resultSection.classList.remove("hidden");
-    }
-  } catch (err) {
-    if (errorBox) {
-      errorBox.innerHTML = `
-        <svg class="w-4 h-4 text-rose-500 shrink-0 mt-0.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3Z"></path><line x1="12" y1="9" x2="12" y2="13"></line><line x1="12" y1="17" x2="12.01" y2="17"></line></svg>
-        <span>Error: ${err.message}. Ensure your FastAPI server is running at ${API_BASE}.</span>
-      `;
-      errorBox.classList.remove("hidden");
-    }
-  } finally {
-    if (verifyBtn) verifyBtn.disabled = false;
-    if (btnLabel) btnLabel.textContent = inputMode === "image" ? "Analyze Image Forensics" : "Analyze & Verify Claim";
-    if (btnSpinner) btnSpinner.classList.add("hidden");
-  }
-}
-
-function renderImageResults(data) {
-  const rawJson = document.getElementById("rawJson");
-  const langBadge = document.getElementById("langBadge");
-  const verdictSubtitle = document.getElementById("verdictSubtitle");
-  const evidenceHeading = document.getElementById("evidenceHeading");
-  const sourceBadge = document.getElementById("sourceBadge");
-
-  if (rawJson) rawJson.textContent = JSON.stringify(data, null, 2);
-  if (langBadge) langBadge.textContent = data.features?.format || "IMAGE";
-  if (verdictSubtitle) verdictSubtitle.textContent = `Mode: ${data.mode || "heuristic_baseline"}`;
-  if (evidenceHeading) evidenceHeading.textContent = "Error Level Analysis (ELA) Forensic Metrics";
-  if (sourceBadge) sourceBadge.textContent = data.filename || "Uploaded Image";
-
-  const verdictStr = String(data.verdict || "UNKNOWN").toUpperCase();
-  const isSuspicious = verdictStr.includes("SUSPICIOUS") || verdictStr.includes("FAKE") || verdictStr.includes("EDITED");
-
-  const verdictTitle = document.getElementById("verdictTitle");
-  const verdictCard = document.getElementById("verdictCard");
-  const confidenceBar = document.getElementById("confidenceBar");
-  const confidenceLevel = document.getElementById("confidenceLevel");
-
-  if (isSuspicious) {
-    if (verdictTitle) {
-      verdictTitle.innerHTML = `<svg class="w-5 h-5 text-amber-500 shrink-0 inline-block mr-2" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3Z"></path><line x1="12" y1="9" x2="12" y2="13"></line><line x1="12" y1="17" x2="12.01" y2="17"></line></svg><span>${data.verdict || "SUSPICIOUS / MANIPULATED"}</span>`;
-      verdictTitle.className = "text-xl font-black mt-3.5 tracking-tight text-amber-600 dark:text-amber-400 flex items-center";
-    }
-    if (verdictCard) verdictCard.style.borderLeft = "5px solid #f59e0b";
-    if (confidenceBar) confidenceBar.style.background = "#f59e0b";
-    if (confidenceLevel) confidenceLevel.textContent = "High Local Compression Discrepancy";
-    if (langBadge) langBadge.className = "text-[10px] font-mono px-2.5 py-0.5 rounded-full badge-amber font-bold";
-  } else {
-    if (verdictTitle) {
-      verdictTitle.innerHTML = `<svg class="w-5 h-5 text-emerald-500 shrink-0 inline-block mr-2" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"></path><polyline points="22 4 12 14.01 9 11.01"></polyline></svg><span>${data.verdict || "AUTHENTIC / UNMODIFIED"}</span>`;
-      verdictTitle.className = "text-xl font-black mt-3.5 tracking-tight text-emerald-700 dark:text-emerald-400 flex items-center";
-    }
-    if (verdictCard) verdictCard.style.borderLeft = "5px solid #10b981";
-    if (confidenceBar) confidenceBar.style.background = "#10b981";
-    if (confidenceLevel) confidenceLevel.textContent = "Uniform Error Level Spectrum";
-    if (langBadge) langBadge.className = "text-[10px] font-mono px-2.5 py-0.5 rounded-full badge-emerald font-bold";
-  }
-
-  let conf = Number(data.confidence ?? 0.5);
-  if (conf <= 1) conf = Math.round(conf * 100);
-  else conf = Math.round(conf);
-  
-  const confText = document.getElementById("confidenceText");
-  if (confText) confText.textContent = `${conf}%`;
-  if (confidenceBar) confidenceBar.style.width = `${Math.min(Math.max(conf, 5), 100)}%`;
-
-  const f = data.features || {};
-  const matchesContainer = document.getElementById("matchesContainer");
-  if (matchesContainer) {
-    matchesContainer.innerHTML = `
-      <div class="grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs font-mono">
-        <div class="p-3.5 rounded-xl mono-card-subtle border border-indigo-200/50 dark:border-indigo-800/40">
-          <div class="text-[10px] uppercase font-bold text-indigo-600 dark:text-indigo-400">ela_mean</div>
-          <div class="text-base font-extrabold mt-1" style="color: var(--text-main);">${f.ela_mean ?? "-"}</div>
-          <span class="text-[9px]" style="color: var(--text-muted);">&lt; 4.5 typical</span>
-        </div>
-        <div class="p-3.5 rounded-xl mono-card-subtle border border-purple-200/50 dark:border-purple-800/40">
-          <div class="text-[10px] uppercase font-bold text-purple-600 dark:text-purple-400">ela_std</div>
-          <div class="text-base font-extrabold mt-1" style="color: var(--text-main);">${f.ela_std ?? "-"}</div>
-          <span class="text-[9px]" style="color: var(--text-muted);">Standard deviation</span>
-        </div>
-        <div class="p-3.5 rounded-xl mono-card-subtle border border-amber-200/50 dark:border-amber-800/40">
-          <div class="text-[10px] uppercase font-bold text-amber-600 dark:text-amber-400">ela_max</div>
-          <div class="text-base font-extrabold mt-1" style="color: var(--text-main);">${f.ela_max ?? "-"}</div>
-          <span class="text-[9px]" style="color: var(--text-muted);">Max delta pixel</span>
-        </div>
-        <div class="p-3.5 rounded-xl mono-card-subtle border border-sky-200/50 dark:border-sky-800/40">
-          <div class="text-[10px] uppercase font-bold text-sky-600 dark:text-sky-400">high_error_ratio</div>
-          <div class="text-base font-extrabold mt-1" style="color: var(--text-main);">${f.high_error_ratio ?? "-"}</div>
-          <span class="text-[9px]" style="color: var(--text-muted);">Anomaly ratio</span>
-        </div>
-      </div>
-      <div class="p-4 rounded-xl mono-card-subtle text-xs space-y-1.5 font-mono">
-        <div><span style="color: var(--text-subtle);">Dimensions & Format:</span> ${f.width ?? "?"}x${f.height ?? "?"} (${f.format ?? "UNKNOWN"}, quality=${f.quality ?? 90})</div>
-        <div><span style="color: var(--text-subtle);">Content-Type:</span> ${data.content_type || "N/A"}</div>
-      </div>
-      <p class="text-xs rounded-xl p-3.5 font-mono pill-theme leading-relaxed">
-        ${data.note || "Baseline ELA forensic analysis completed."}
-      </p>
-    `;
-  }
-}
-
-function renderResults(data) {
-  const verdictSubtitle = document.getElementById("verdictSubtitle");
-  const evidenceHeading = document.getElementById("evidenceHeading");
-  const rawJson = document.getElementById("rawJson");
-  const langBadge = document.getElementById("langBadge");
-
-  if (verdictSubtitle) verdictSubtitle.textContent = "Classification & Retrieval Assessment";
-  if (evidenceHeading) evidenceHeading.textContent = "Hybrid Fact Retrieval & Pattern Analysis";
-  if (rawJson) rawJson.textContent = JSON.stringify(data, null, 2);
-  if (langBadge) langBadge.textContent = data.language || (selectedLang === "bn" ? "Bangla" : "English");
-
-  const rawLabel = String(data.prediction ?? "UNKNOWN").toUpperCase();
-  const isFake = rawLabel.includes("FAKE") || rawLabel.includes("FALSE") || rawLabel === "0";
-
-  const verdictTitle = document.getElementById("verdictTitle");
-  const verdictCard = document.getElementById("verdictCard");
-  const confidenceBar = document.getElementById("confidenceBar");
-  const confidenceLevel = document.getElementById("confidenceLevel");
-
-  if (isFake) {
-    if (verdictTitle) {
-      verdictTitle.innerHTML = `<svg class="w-5 h-5 text-rose-500 shrink-0 inline-block mr-2" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="7.86 2 16.14 2 22 7.86 22 16.14 16.14 22 7.86 22 2 16.14 2 7.86 7.86 2"></polygon><line x1="15" y1="9" x2="9" y2="15"></line><line x1="9" y1="9" x2="15" y2="15"></line></svg><span>FAKE / MISLEADING</span>`;
-      verdictTitle.className = "text-2xl font-black mt-3.5 tracking-tight text-rose-600 dark:text-rose-400 flex items-center";
-    }
-    if (verdictCard) verdictCard.style.borderLeft = "5px solid #f43f5e";
-    if (confidenceBar) confidenceBar.style.background = "#f43f5e";
-    if (confidenceLevel) {
-      confidenceLevel.textContent = "Linguistic & Empirical Anomaly Detected";
-      confidenceLevel.className = "text-[10px] font-mono mt-1 text-rose-600 dark:text-rose-400 font-semibold";
-    }
-    if (langBadge) langBadge.className = "text-[10px] font-mono px-2.5 py-0.5 rounded-full badge-amber font-bold";
-  } else {
-    if (verdictTitle) {
-      verdictTitle.innerHTML = `<svg class="w-5 h-5 text-emerald-500 shrink-0 inline-block mr-2" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"></path><polyline points="22 4 12 14.01 9 11.01"></polyline></svg><span>REAL / AUTHENTIC</span>`;
-      verdictTitle.className = "text-2xl font-black mt-3.5 tracking-tight text-emerald-700 dark:text-emerald-400 flex items-center";
-    }
-    if (verdictCard) verdictCard.style.borderLeft = "5px solid #10b981";
-    if (confidenceBar) confidenceBar.style.background = "#10b981";
-    if (confidenceLevel) {
-      confidenceLevel.textContent = "Corroborated by Verified Records";
-      confidenceLevel.className = "text-[10px] font-mono mt-1 text-emerald-600 dark:text-emerald-400 font-semibold";
-    }
-    if (langBadge) langBadge.className = "text-[10px] font-mono px-2.5 py-0.5 rounded-full badge-emerald font-bold";
-  }
-
-  let conf = Number(data.confidence ?? 85);
-  if (conf <= 1) conf = Math.round(conf * 100);
-  else conf = Math.round(conf);
-
-  const confText = document.getElementById("confidenceText");
-  if (confText) confText.textContent = `${conf}%`;
-  if (confidenceBar) confidenceBar.style.width = `${Math.min(Math.max(conf, 5), 100)}%`;
-
-  const matchesContainer = document.getElementById("matchesContainer");
-  if (matchesContainer) {
-    matchesContainer.innerHTML = "";
-
-    if (Array.isArray(data.explanations) && data.explanations.length > 0) {
-      const expBox = document.createElement("div");
-      expBox.className = "p-4 rounded-xl mono-card-subtle space-y-2";
-      expBox.innerHTML = `
-        <div class="text-[11px] font-bold uppercase tracking-wider font-mono flex items-center gap-2" style="color: var(--text-main);">
-          <span class="w-1.5 h-1.5 rounded-full" style="background: var(--text-main);"></span>
-          Detected Linguistic & Stylistic Patterns
-        </div>
-        <ul class="list-disc list-inside text-xs space-y-1.5 pl-1 leading-relaxed" style="color: var(--text-secondary);">
-          ${data.explanations.map(item => `<li>${item}</li>`).join("")}
-        </ul>
-      `;
-      matchesContainer.appendChild(expBox);
     }
 
-    const matches = data.actual_news_matches || [];
-    if (Array.isArray(matches) && matches.length > 0) {
-      matches.forEach(item => {
-        const card = document.createElement("div");
-        card.className = "p-4 rounded-xl mono-card-subtle space-y-1.5 transition hover:translate-y-[-1px]";
-        if (typeof item === "string") {
-          card.textContent = item;
-        } else {
-          const title = item.title || item.headline || "Verified Historical Match";
-          const snippet = item.content || item.text || item.snippet || JSON.stringify(item);
-          const score = item.similarity_score ? ` (Match: ${Math.round(item.similarity_score * 100)}%)` : "";
-          card.innerHTML = `<div class="font-bold text-xs" style="color: var(--text-main);">${title}${score}</div><p class="text-xs leading-relaxed" style="color: var(--text-secondary);">${snippet}</p>`;
+    // URL Details Section
+    if (dom.resUrlSection) {
+      if (vType === "url" && report.url_details) {
+        const u = report.url_details;
+        dom.resUrlSection.classList.remove("hidden");
+        const safeUrl = sanitizeHttpUrl(u.original_url);
+        if (dom.resUrlExternalLink) {
+          dom.resUrlExternalLink.href = safeUrl || "#";
+          dom.resUrlExternalLink.classList.toggle("hidden", !safeUrl);
         }
-        matchesContainer.appendChild(card);
-      });
-    } else {
-      const emptyNote = document.createElement("p");
-      emptyNote.className = "text-xs font-mono p-2";
-      emptyNote.style.color = "var(--text-muted)";
-      emptyNote.textContent = isFake
-        ? "No matching verified article found in local corpus."
-        : "Claim verified as authentic by the bilingual ML classification pipeline.";
-      matchesContainer.appendChild(emptyNote);
+        if (dom.resUrlDomain) dom.resUrlDomain.textContent = u.domain || "Unknown";
+        if (dom.resUrlDate) dom.resUrlDate.textContent = u.publication_date || "Not specified";
+        if (dom.resUrlWords) dom.resUrlWords.textContent = `${u.word_count || 0} words`;
+        if (dom.resUrlTitle) dom.resUrlTitle.textContent = u.title || "Untitled Article";
+        if (dom.resUrlSummary) dom.resUrlSummary.textContent = u.summary || "";
+      } else {
+        dom.resUrlSection.classList.add("hidden");
+      }
+    }
+
+    // Image Forensics Section (Reference Screenshot 2 + Section 5.C)
+    if (dom.resImageSection) {
+      if (isImageReport && report.image_forensics) {
+        const imgF = report.image_forensics;
+        dom.resImageSection.classList.remove("hidden");
+
+        const badgeText = imgF.review_badge || "Inconclusive Forensic Result";
+        const isReview = badgeText.toLowerCase().includes("review");
+        if (dom.resForensicBadge) {
+          dom.resForensicBadge.className = `inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-semibold ${
+            isReview ? "status-review-required" : "status-supported"
+          }`;
+          dom.resForensicBadge.textContent = badgeText;
+        }
+        if (dom.resImageQualityBadge) {
+          dom.resImageQualityBadge.textContent = `Recompression Q=${imgF.quality || 90}`;
+        }
+
+        const origUrl = window.VerifactApi.resolveAssetUrl(imgF.original_image_url);
+        const elaUrl = window.VerifactApi.resolveAssetUrl(imgF.ela_image_url);
+        if (dom.resOrigImageImg) {
+          dom.resOrigImageImg.src = origUrl || "";
+        }
+        if (dom.resElaImageImg) {
+          dom.resElaImageImg.src = elaUrl || "";
+        }
+
+        const ela = imgF.ela_metrics || {};
+        if (dom.resImgDimensions) dom.resImgDimensions.textContent = imgF.dimensions || `${imgF.width} x ${imgF.height} px`;
+        if (dom.resImgFormat) dom.resImgFormat.textContent = `${imgF.format || "IMG"} / Q${imgF.quality || 90}`;
+        if (dom.resImgElaMean) dom.resImgElaMean.textContent = ela.ela_mean !== undefined ? Number(ela.ela_mean).toFixed(4) : "—";
+        if (dom.resImgElaMax) dom.resImgElaMax.textContent = ela.ela_max !== undefined ? Number(ela.ela_max).toFixed(2) : "—";
+
+        const anomalies = Array.isArray(imgF.detected_anomalies) ? imgF.detected_anomalies : [];
+        if (dom.resImgAnomaliesList) {
+          dom.resImgAnomaliesList.innerHTML = anomalies.length
+            ? anomalies.map((a) => `<li>${escapeHtml(a)}</li>`).join("")
+            : "<li>No significant compression anomaly flagged.</li>";
+        }
+
+        const indicators = Array.isArray(imgF.manipulation_indicators) ? imgF.manipulation_indicators : [];
+        if (dom.resImgIndicatorsList) {
+          dom.resImgIndicatorsList.innerHTML = indicators.length
+            ? indicators.map((m) => `<li>${escapeHtml(m)}</li>`).join("")
+            : "<li>No secondary manipulation indicator triggered.</li>";
+        }
+
+        if (dom.resImgMetadataList) {
+          const metaObj = imgF.metadata || {};
+          const entries = [];
+          if (metaObj.color_mode) entries.push(["Color Mode", metaObj.color_mode]);
+          if (metaObj.file_size_kb !== undefined) entries.push(["File Size", `${metaObj.file_size_kb} KB`]);
+          if (metaObj.dpi) entries.push(["Resolution (DPI)", metaObj.dpi]);
+          entries.push(["ICC Profile", metaObj.has_icc_profile ? "Present" : "None"]);
+          if (metaObj.exif && typeof metaObj.exif === "object") {
+            Object.entries(metaObj.exif).forEach(([k, v]) => entries.push([`EXIF: ${k}`, String(v)]));
+          } else {
+            entries.push(["EXIF Tags", "No camera/software EXIF metadata present"]);
+          }
+
+          dom.resImgMetadataList.innerHTML = entries
+            .map(
+              ([k, v]) =>
+                `<div class="flex items-center justify-between gap-2 bg-[var(--card-bg)] border border-[var(--card-border)] rounded px-2.5 py-1.5"><span class="text-[var(--text-muted)]">${escapeHtml(k)}</span><span class="font-medium text-[var(--text-main)] text-right truncate">${escapeHtml(v)}</span></div>`
+            )
+            .join("");
+        }
+
+        if (dom.resImgAssessment) {
+          dom.resImgAssessment.textContent =
+            imgF.forensic_assessment ||
+            "ELA anomalies indicate compression differences and do not independently prove tampering.";
+        }
+      } else {
+        dom.resImageSection.classList.add("hidden");
+      }
+    }
+
+    // Source Analysis Section
+    if (dom.resSourceSection) {
+      dom.resSourceSection.classList.toggle("hidden", isImageReport);
+      if (!isImageReport && dom.resSourcesList) {
+        const sources = Array.isArray(ev.sources) ? ev.sources : [];
+        if (dom.resSourceCountBadge) {
+          dom.resSourceCountBadge.textContent = `${sources.length} source(s) retrieved`;
+        }
+        if (!sources.length) {
+          dom.resSourcesList.innerHTML = `
+            <div class="vf-card-subtle p-4 text-xs sm:text-sm text-[var(--text-muted)]">
+              No matching verified dataset articles or live web references were retrieved for this query.
+            </div>
+          `;
+        } else {
+          dom.resSourcesList.innerHTML = sources
+            .map((src) => {
+              const pubName = src.publisher || "Source";
+              const initial = escapeHtml(pubName.trim().charAt(0).toUpperCase() || "S");
+              const relCls = getRelationshipBadgeClass(src.relationship);
+              const safeSrcUrl = sanitizeHttpUrl(src.url);
+              const dateMeta = [src.date, src.subject, src.relevance].filter(Boolean).join(" • ");
+              return `
+                <div class="vf-card-subtle p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                  <div class="flex items-start gap-3 min-w-0">
+                    <span class="vf-source-badge w-9 h-9 rounded-lg font-bold text-sm flex items-center justify-center shrink-0">
+                      ${initial}
+                    </span>
+                    <div class="min-w-0 space-y-1">
+                      <div class="flex flex-wrap items-center gap-2">
+                        <span class="text-sm font-semibold text-[var(--text-main)]">${escapeHtml(pubName)}</span>
+                        <span class="text-xs text-[var(--text-muted)]">${escapeHtml(dateMeta)}</span>
+                      </div>
+                      <p class="text-sm font-medium text-[var(--text-secondary)] leading-snug">${escapeHtml(src.title || "")}</p>
+                      ${
+                        src.snippet
+                          ? `<p class="text-xs text-[var(--text-muted)] line-clamp-2">${escapeHtml(src.snippet)}</p>`
+                          : ""
+                      }
+                    </div>
+                  </div>
+                  <div class="flex items-center gap-2 shrink-0 sm:flex-col sm:items-end">
+                    <span class="${relCls} px-2.5 py-0.5 rounded-full text-xs font-semibold whitespace-nowrap">
+                      ${escapeHtml(src.relationship || "Related Information")}
+                    </span>
+                    ${
+                      safeSrcUrl
+                        ? `<a href="${escapeHtml(safeSrcUrl)}" target="_blank" rel="noopener noreferrer" class="text-xs font-medium text-[var(--text-secondary)] hover:text-[var(--text-main)] underline whitespace-nowrap">Open Source</a>`
+                        : ""
+                    }
+                  </div>
+                </div>
+              `;
+            })
+            .join("");
+        }
+      }
+    }
+
+    // Expandable Technical Details
+    if (dom.resTechnicalGrid) {
+      const tech = report.technical || {};
+      const techFields = [
+        ["Verification ID", report.verification_id || "—"],
+        ["Model Name", tech.model_name || "—"],
+        ["Predicted Class", tech.predicted_class || "—"],
+        ["Confidence", tech.confidence !== null && tech.confidence !== undefined ? `${tech.confidence}%` : "N/A"],
+        ["Detected Language", tech.detected_language || report.language || "—"],
+        ["Processing Time", `${tech.processing_time ?? report.processing_time ?? 0} s`],
+        ["Pipeline", tech.pipeline || "—"],
+        ["Model Weights Loaded", tech.model_loaded ? "Yes" : "No (Fallback/Evidence Only)"],
+        ["Local Corpus Indexed", tech.corpus_indexed ? "Yes" : "No"],
+      ];
+      dom.resTechnicalGrid.innerHTML = techFields
+        .map(
+          ([label, val]) => `
+          <div class="vf-card-subtle p-2.5 space-y-0.5">
+            <p class="text-[11px] text-[var(--text-muted)]">${escapeHtml(label)}</p>
+            <p class="font-medium text-[var(--text-main)] break-words">${escapeHtml(val)}</p>
+          </div>
+        `
+        )
+        .join("");
     }
   }
 
-  const srcBadge = document.getElementById("sourceBadge");
-  if (srcBadge) srcBadge.textContent = `${data.language || "Bilingual"} Hybrid Engine`;
-
-  // Render ground-truth verified sources links
-  const linksList = document.getElementById("linksList");
-  const linksContainer = document.getElementById("linksContainer");
-  if (linksList && linksContainer) {
-    linksList.innerHTML = "";
-    const urls = [];
-    if (Array.isArray(data.sources)) {
-      data.sources.forEach(s => urls.push(s));
-    }
-    if (Array.isArray(data.actual_news_matches)) {
-      data.actual_news_matches.forEach(m => {
-        if (m && m.url) urls.push({ url: m.url, title: m.title || m.headline || m.url });
-      });
-    }
-    if (urls.length > 0) {
-      urls.forEach(u => {
-        const urlStr = typeof u === "string" ? u : (u.url || "#");
-        const titleStr = typeof u === "string" ? u : (u.title || urlStr);
-        const li = document.createElement("li");
-        li.innerHTML = `<a href="${urlStr}" target="_blank" rel="noopener noreferrer" class="text-sky-600 dark:text-sky-400 hover:opacity-80 transition inline-flex items-center gap-1.5 break-all">
-          <svg class="w-3.5 h-3.5 flex-shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"></path><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"></path></svg>
-          ${titleStr}
-        </a>`;
-        linksList.appendChild(li);
-      });
-      linksContainer.classList.remove("hidden");
-    } else {
-      linksContainer.classList.add("hidden");
+  async function openSavedReport(verificationId, { pushHash = true } = {}) {
+    try {
+      const record = await window.VerifactApi.getHistoryDetail(verificationId);
+      const report = record && record.report && record.report.result ? record.report : record;
+      renderReport(report);
+      switchView("result", { pushHash, resultId: verificationId });
+    } catch (err) {
+      switchView("home", { pushHash: true });
+      showHomeError(err.message || "Could not load saved verification report.");
     }
   }
-}
 
-function copyJsonPayload(e) {
-  if (e) e.stopPropagation();
-  const rawJson = document.getElementById("rawJson");
-  const code = rawJson ? rawJson.textContent : "";
-  navigator.clipboard.writeText(code).then(() => {
-    const btn = document.getElementById("copyJsonBtnText");
-    const icon = document.getElementById("copyJsonIcon");
-    if (btn) btn.textContent = "Copied!";
-    if (icon) icon.innerHTML = `<polyline points="20 6 9 17 4 12"></polyline>`;
-    setTimeout(() => {
-      if (btn) btn.textContent = "Copy JSON";
-      if (icon) icon.innerHTML = `<rect width="14" height="14" x="8" y="8" rx="2" ry="2"></rect><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"></path>`;
-    }, 2000);
+  // =========================================================
+  // PERSISTENT SQLITE HISTORY PAGE
+  // =========================================================
+  function getModalitySmallIcon(vType) {
+    if (vType === "url") {
+      return `<svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/></svg>`;
+    }
+    if (vType === "image") {
+      return `<svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="18" height="18" x="3" y="3" rx="2" ry="2"/><circle cx="9" cy="9" r="2"/><path d="m21 15-3.086-3.086a2 2 0 0 0-2.828 0L6 21"/></svg>`;
+    }
+    return `<span class="font-bold text-sm">T</span>`;
+  }
+
+  function formatVerdictTitleCase(verdict) {
+    const v = (verdict || "UNVERIFIED").toLowerCase();
+    return v.charAt(0).toUpperCase() + v.slice(1);
+  }
+
+  async function loadHistory() {
+    if (!dom.historyListContainer) return;
+    dom.historyListContainer.innerHTML =
+      '<div class="vf-card-subtle p-6 text-center text-sm text-[var(--text-muted)]">Loading verification history...</div>';
+
+    try {
+      const data = await window.VerifactApi.listHistory({
+        type: state.history.type,
+        status: state.history.status,
+        q: state.history.q,
+        page: state.history.page,
+        page_size: state.history.pageSize,
+      });
+
+      const items = Array.isArray(data.items) ? data.items : [];
+      state.history.totalPages = Math.max(1, data.total_pages || 1);
+
+      if (dom.historyCountSummary) {
+        dom.historyCountSummary.textContent = `${data.total || 0} record(s) found • Page ${data.page || 1} of ${state.history.totalPages}`;
+      }
+
+      if (!items.length) {
+        dom.historyListContainer.innerHTML = `
+          <div class="vf-card-subtle p-8 text-center space-y-2">
+            <p class="text-sm font-semibold text-[var(--text-main)]">No verification records found</p>
+            <p class="text-xs text-[var(--text-muted)]">Run a text claim, URL, or image analysis on the Home workspace to record history.</p>
+          </div>
+        `;
+      } else {
+        dom.historyListContainer.innerHTML = items
+          .map((item) => {
+            const vType = (item.verification_type || "text").toLowerCase();
+            const meta = getVerdictStyleMeta(item.verdict);
+            const relDate = formatRelativeDate(item.created_at) || formatTimestamp(item.created_at);
+
+            let thumbHtml = `
+              <span class="w-11 h-11 rounded-lg bg-[var(--bg-muted)] text-[var(--text-main)] flex items-center justify-center shrink-0">
+                ${getModalitySmallIcon(vType)}
+              </span>
+            `;
+            if (vType === "image" && item.original_image_path) {
+              const rawPath = item.original_image_path.startsWith("/")
+                ? item.original_image_path
+                : `/api/uploads/${item.original_image_path}`;
+              const fullThumb = window.VerifactApi.resolveAssetUrl(rawPath);
+              thumbHtml = `
+                <img src="${escapeHtml(fullThumb)}" alt="" class="w-11 h-11 rounded-lg object-cover border border-[var(--card-border)] shrink-0" />
+              `;
+            }
+
+            const titleText = item.title || item.submitted_input || "Untitled Verification";
+            const subMeta = `${vType === "url" ? "URL" : vType === "image" ? "Image" : "Text"} • ${relDate}`;
+
+            return `
+              <div
+                class="history-row vf-card-subtle px-4 py-3 flex items-center justify-between gap-3 cursor-pointer hover:border-[var(--text-subtle)] transition-colors"
+                data-open-id="${escapeHtml(item.id)}"
+              >
+                <div class="flex items-center gap-3.5 min-w-0">
+                  ${thumbHtml}
+                  <div class="min-w-0">
+                    <p class="text-sm font-medium text-[var(--text-main)] truncate" title="${escapeHtml(titleText)}">
+                      ${escapeHtml(titleText)}
+                    </p>
+                    <p class="text-xs text-[var(--text-muted)] mt-0.5">${escapeHtml(subMeta)}</p>
+                  </div>
+                </div>
+
+                <div class="flex items-center gap-2 shrink-0">
+                  <span class="${meta.statusCls} px-2.5 py-0.5 rounded-full text-xs font-semibold">
+                    ${escapeHtml(formatVerdictTitleCase(item.verdict))}
+                  </span>
+                  <button
+                    type="button"
+                    class="history-delete-btn p-1.5 rounded-md text-[var(--text-muted)] hover:text-red-600 dark:hover:text-red-400 hover:bg-[var(--bg-muted)] transition-colors"
+                    data-delete-id="${escapeHtml(item.id)}"
+                    title="Delete record"
+                    aria-label="Delete verification record"
+                  >
+                    <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                      <path d="M3 6h18" />
+                      <path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6" />
+                    </svg>
+                  </button>
+                  <svg class="w-4 h-4 text-[var(--text-subtle)]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <path d="m9 18 6-6-6-6" />
+                  </svg>
+                </div>
+              </div>
+            `;
+          })
+          .join("");
+      }
+
+      renderHistoryPagination(data.page || 1, state.history.totalPages);
+    } catch (err) {
+      dom.historyListContainer.innerHTML = `<div class="vf-card-subtle p-4 text-xs text-red-600 dark:text-red-400">Failed to load history: ${escapeHtml(err.message)}</div>`;
+    }
+  }
+
+  function renderHistoryPagination(currentPage, totalPages) {
+    if (!dom.historyPagination) return;
+    if (totalPages <= 1) {
+      dom.historyPagination.innerHTML = "";
+      return;
+    }
+
+    const parts = [];
+    parts.push(`
+      <button
+        type="button"
+        class="history-page-btn vf-btn-secondary px-2.5 py-1 text-xs"
+        data-page="${currentPage - 1}"
+        ${currentPage <= 1 ? "disabled" : ""}
+        aria-label="Previous page"
+      >&lsaquo;</button>
+    `);
+
+    const startPage = Math.max(1, currentPage - 2);
+    const endPage = Math.min(totalPages, startPage + 4);
+    for (let p = startPage; p <= endPage; p++) {
+      const isCurrent = p === currentPage;
+      parts.push(`
+        <button
+          type="button"
+          class="history-page-btn ${isCurrent ? "vf-btn-primary" : "vf-btn-secondary"} px-2.5 py-1 text-xs min-w-[28px]"
+          data-page="${p}"
+        >${p}</button>
+      `);
+    }
+
+    parts.push(`
+      <button
+        type="button"
+        class="history-page-btn vf-btn-secondary px-2.5 py-1 text-xs"
+        data-page="${currentPage + 1}"
+        ${currentPage >= totalPages ? "disabled" : ""}
+        aria-label="Next page"
+      >&rsaquo;</button>
+    `);
+
+    dom.historyPagination.innerHTML = parts.join("");
+  }
+
+  async function handleDeleteSingleHistory(verificationId) {
+    try {
+      await window.VerifactApi.deleteHistoryItem(verificationId);
+      if (state.history.page > 1 && dom.historyListContainer && dom.historyListContainer.querySelectorAll(".history-row").length <= 1) {
+        state.history.page -= 1;
+      }
+      await loadHistory();
+    } catch {
+      await loadHistory();
+    }
+  }
+
+  async function handleClearHistoryClick() {
+    if (!state.history.clearArmed) {
+      state.history.clearArmed = true;
+      if (dom.clearHistoryLabel) dom.clearHistoryLabel.textContent = "Confirm Clear All?";
+      if (state.history.clearTimer) clearTimeout(state.history.clearTimer);
+      state.history.clearTimer = setTimeout(() => {
+        state.history.clearArmed = false;
+        if (dom.clearHistoryLabel) dom.clearHistoryLabel.textContent = "Clear History";
+      }, 3500);
+      return;
+    }
+
+    state.history.clearArmed = false;
+    if (state.history.clearTimer) clearTimeout(state.history.clearTimer);
+    if (dom.clearHistoryLabel) dom.clearHistoryLabel.textContent = "Clear History";
+
+    try {
+      await window.VerifactApi.clearHistory();
+      state.history.page = 1;
+      await loadHistory();
+    } catch {
+      await loadHistory();
+    }
+  }
+
+  // =========================================================
+  // REPORT EXPORT / COPY HELPERS
+  // =========================================================
+  function handleCopySummary() {
+    if (!state.currentReport || !dom.resCopySummaryBtn) return;
+    const r = state.currentReport;
+    const res = r.result || {};
+    const conf = res.confidence_percent !== null && res.confidence_percent !== undefined ? `${res.confidence_percent}%` : "N/A";
+    const summaryText = [
+      `VERIFACT AI Verification Report (${r.verification_id})`,
+      `Type: ${(r.verification_type || "").toUpperCase()}`,
+      `Verdict: ${res.verdict || "UNVERIFIED"} (${res.status_label || ""})`,
+      `Confidence: ${conf}`,
+      `Input: ${r.submitted_content || ""}`,
+      `Explanation: ${r.explanation || ""}`,
+    ].join("\n");
+
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(summaryText).then(() => {
+        const span = dom.resCopySummaryBtn.querySelector("span");
+        if (span) {
+          span.textContent = "Copied";
+          setTimeout(() => {
+            span.textContent = "Copy Summary";
+          }, 1800);
+        }
+      });
+    }
+  }
+
+  function handleExportJson() {
+    if (!state.currentReport) return;
+    const blob = new Blob([JSON.stringify(state.currentReport, null, 2)], { type: "application/json" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `verifact-report-${state.currentReport.verification_id || "export"}.json`;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    URL.revokeObjectURL(url);
+  }
+
+  // =========================================================
+  // EVENT WIRING
+  // =========================================================
+  function bindEvents() {
+    // Theme toggle
+    if (dom.themeToggleBtn) {
+      dom.themeToggleBtn.addEventListener("click", toggleTheme);
+    }
+
+    // Navigation
+    if (dom.navBrandLink) {
+      dom.navBrandLink.addEventListener("click", (e) => {
+        e.preventDefault();
+        switchView("home");
+      });
+    }
+    if (dom.navHomeBtn) dom.navHomeBtn.addEventListener("click", () => switchView("home"));
+    if (dom.navHistoryBtn) dom.navHistoryBtn.addEventListener("click", () => switchView("history"));
+    if (dom.navAboutBtn) dom.navAboutBtn.addEventListener("click", () => switchView("about"));
+    if (dom.navHealthBtn) dom.navHealthBtn.addEventListener("click", () => switchView("about"));
+
+    // Modality tabs
+    if (dom.tabBtnText) dom.tabBtnText.addEventListener("click", () => switchTab("text"));
+    if (dom.tabBtnUrl) dom.tabBtnUrl.addEventListener("click", () => switchTab("url"));
+    if (dom.tabBtnImage) dom.tabBtnImage.addEventListener("click", () => switchTab("image"));
+
+    // Text inputs & samples
+    if (dom.textClaimInput) {
+      dom.textClaimInput.addEventListener("input", () => {
+        if (dom.textCharCounter) {
+          dom.textCharCounter.textContent = `${dom.textClaimInput.value.length} characters`;
+        }
+        updateDetectedLanguageBadge();
+      });
+      dom.textClaimInput.addEventListener("keydown", (e) => {
+        if ((e.ctrlKey || e.metaKey) && e.key === "Enter") {
+          e.preventDefault();
+          handleAnalyzeText();
+        }
+      });
+    }
+
+    document.querySelectorAll(".sample-claim-btn").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const sample = btn.getAttribute("data-sample-text") || "";
+        if (dom.textClaimInput) {
+          dom.textClaimInput.value = sample;
+          dom.textClaimInput.dispatchEvent(new Event("input"));
+          dom.textClaimInput.focus();
+        }
+      });
+    });
+
+    if (dom.clearTextBtn) {
+      dom.clearTextBtn.addEventListener("click", () => {
+        if (dom.textClaimInput) {
+          dom.textClaimInput.value = "";
+          dom.textClaimInput.dispatchEvent(new Event("input"));
+        }
+        hideHomeError();
+      });
+    }
+    if (dom.analyzeTextBtn) dom.analyzeTextBtn.addEventListener("click", handleAnalyzeText);
+
+    // URL inputs & actions
+    if (dom.urlInput) {
+      dom.urlInput.addEventListener("input", () => {
+        updateUrlFeedback();
+        if (dom.urlPreviewCard) dom.urlPreviewCard.classList.add("hidden");
+      });
+      dom.urlInput.addEventListener("keydown", (e) => {
+        if (e.key === "Enter") {
+          e.preventDefault();
+          handleAnalyzeUrl();
+        }
+      });
+    }
+
+    document.querySelectorAll(".sample-url-btn").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const sampleUrl = btn.getAttribute("data-sample-url") || "";
+        if (dom.urlInput) {
+          dom.urlInput.value = sampleUrl;
+          updateUrlFeedback();
+        }
+      });
+    });
+
+    if (dom.clearUrlBtn) {
+      dom.clearUrlBtn.addEventListener("click", () => {
+        if (dom.urlInput) dom.urlInput.value = "";
+        if (dom.urlPreviewCard) dom.urlPreviewCard.classList.add("hidden");
+        updateUrlFeedback();
+        hideHomeError();
+      });
+    }
+    if (dom.previewUrlBtn) dom.previewUrlBtn.addEventListener("click", handlePreviewUrl);
+    if (dom.analyzeUrlBtn) dom.analyzeUrlBtn.addEventListener("click", handleAnalyzeUrl);
+
+    // Image Forensics events
+    if (dom.imageDropzone && dom.imageFileInput) {
+      dom.imageDropzone.addEventListener("click", () => dom.imageFileInput.click());
+      dom.imageDropzone.addEventListener("keydown", (e) => {
+        if (e.key === "Enter" || e.key === " ") {
+          e.preventDefault();
+          dom.imageFileInput.click();
+        }
+      });
+
+      ["dragenter", "dragover"].forEach((evt) => {
+        dom.imageDropzone.addEventListener(evt, (e) => {
+          e.preventDefault();
+          dom.imageDropzone.classList.add("is-dragover");
+        });
+      });
+
+      ["dragleave", "drop"].forEach((evt) => {
+        dom.imageDropzone.addEventListener(evt, (e) => {
+          e.preventDefault();
+          dom.imageDropzone.classList.remove("is-dragover");
+        });
+      });
+
+      dom.imageDropzone.addEventListener("drop", (e) => {
+        const files = e.dataTransfer && e.dataTransfer.files;
+        if (files && files[0]) selectImageFile(files[0]);
+      });
+
+      dom.imageFileInput.addEventListener("change", () => {
+        if (dom.imageFileInput.files && dom.imageFileInput.files[0]) {
+          selectImageFile(dom.imageFileInput.files[0]);
+        }
+      });
+    }
+
+    document.addEventListener("paste", (e) => {
+      if (state.activeView !== "home" || state.activeTab !== "image") return;
+      const items = e.clipboardData && e.clipboardData.items;
+      if (!items) return;
+      for (const item of items) {
+        if (item.type && item.type.startsWith("image/")) {
+          const blob = item.getAsFile();
+          if (blob) {
+            selectImageFile(blob);
+            break;
+          }
+        }
+      }
+    });
+
+    if (dom.replaceImageBtn && dom.imageFileInput) {
+      dom.replaceImageBtn.addEventListener("click", () => dom.imageFileInput.click());
+    }
+    if (dom.removeImageBtn) dom.removeImageBtn.addEventListener("click", clearSelectedImage);
+
+    if (dom.elaQualitySlider && dom.elaQualityValue) {
+      dom.elaQualitySlider.addEventListener("input", () => {
+        dom.elaQualityValue.textContent = `${dom.elaQualitySlider.value}%`;
+      });
+    }
+    if (dom.analyzeImageBtn) dom.analyzeImageBtn.addEventListener("click", handleAnalyzeImage);
+
+    // Error dismiss
+    if (dom.dismissErrorBtn) dom.dismissErrorBtn.addEventListener("click", hideHomeError);
+
+    // Result actions
+    if (dom.resultBackHomeBtn) dom.resultBackHomeBtn.addEventListener("click", () => switchView("home"));
+    if (dom.resAnotherClaimBtn) dom.resAnotherClaimBtn.addEventListener("click", () => switchView("home"));
+    if (dom.resToggleReportBtn && dom.resTechnicalDetails) {
+      dom.resToggleReportBtn.addEventListener("click", () => {
+        const nextOpen = !dom.resTechnicalDetails.open;
+        dom.resTechnicalDetails.open = nextOpen;
+        const span = dom.resToggleReportBtn.querySelector("span");
+        if (span) span.textContent = nextOpen ? "Hide Full Report" : "View Full Report";
+        if (nextOpen) {
+          dom.resTechnicalDetails.scrollIntoView({ behavior: "smooth", block: "nearest" });
+        }
+      });
+      dom.resTechnicalDetails.addEventListener("toggle", () => {
+        const span = dom.resToggleReportBtn.querySelector("span");
+        if (span) span.textContent = dom.resTechnicalDetails.open ? "Hide Full Report" : "View Full Report";
+      });
+    }
+    if (dom.resCopySummaryBtn) dom.resCopySummaryBtn.addEventListener("click", handleCopySummary);
+    if (dom.resExportJsonBtn) dom.resExportJsonBtn.addEventListener("click", handleExportJson);
+
+    // History filters & actions
+    document.querySelectorAll(".vf-filter-item").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const typeFilter = btn.getAttribute("data-history-type") || "all";
+        state.history.type = typeFilter;
+        state.history.page = 1;
+        document.querySelectorAll(".vf-filter-item").forEach((b) => b.classList.remove("active"));
+        btn.classList.add("active");
+        loadHistory();
+      });
+    });
+
+    let searchDebounce = null;
+    if (dom.historySearchInput) {
+      dom.historySearchInput.addEventListener("input", () => {
+        clearTimeout(searchDebounce);
+        searchDebounce = setTimeout(() => {
+          state.history.q = dom.historySearchInput.value.trim();
+          state.history.page = 1;
+          loadHistory();
+        }, 250);
+      });
+    }
+
+    if (dom.historyStatusSelect) {
+      dom.historyStatusSelect.addEventListener("change", () => {
+        state.history.status = dom.historyStatusSelect.value;
+        state.history.page = 1;
+        loadHistory();
+      });
+    }
+
+    if (dom.clearHistoryBtn) dom.clearHistoryBtn.addEventListener("click", handleClearHistoryClick);
+
+    if (dom.historyListContainer) {
+      dom.historyListContainer.addEventListener("click", (e) => {
+        const deleteBtn = e.target.closest(".history-delete-btn");
+        if (deleteBtn) {
+          e.stopPropagation();
+          const delId = deleteBtn.getAttribute("data-delete-id");
+          if (delId) handleDeleteSingleHistory(delId);
+          return;
+        }
+        const row = e.target.closest(".history-row");
+        if (row) {
+          const openId = row.getAttribute("data-open-id");
+          if (openId) openSavedReport(openId);
+        }
+      });
+    }
+
+    if (dom.historyPagination) {
+      dom.historyPagination.addEventListener("click", (e) => {
+        const pageBtn = e.target.closest(".history-page-btn");
+        if (!pageBtn || pageBtn.disabled) return;
+        const targetPage = Number(pageBtn.getAttribute("data-page"));
+        if (targetPage >= 1 && targetPage <= state.history.totalPages) {
+          state.history.page = targetPage;
+          loadHistory();
+        }
+      });
+    }
+
+    window.addEventListener("popstate", handleHashNavigation);
+  }
+
+  function cacheDom() {
+    [
+      "navBrandLink", "navHomeBtn", "navHistoryBtn", "navAboutBtn",
+      "navHealthBtn", "navHealthDot", "navHealthLabel", "themeToggleBtn",
+      "viewHome", "viewResult", "viewHistory", "viewAbout",
+      "tabBtnText", "tabBtnUrl", "tabBtnImage", "detectedLangText",
+      "panelText", "panelUrl", "panelImage",
+      "textClaimInput", "textCharCounter", "clearTextBtn", "analyzeTextBtn",
+      "urlInput", "clearUrlBtn", "urlValidationMsg", "urlPreviewCard", "urlPreviewTitle", "urlPreviewMeta", "urlPreviewSummary", "previewUrlBtn", "analyzeUrlBtn",
+      "imageDropzone", "imageFileInput", "imagePreviewCard", "imagePreviewThumb", "imagePreviewName", "imagePreviewMeta",
+      "replaceImageBtn", "removeImageBtn", "elaQualitySlider", "elaQualityValue", "analyzeImageBtn",
+      "homeLoadingBox", "homeLoadingTitle", "homeLoadingSub", "homeErrorBox", "homeErrorMsg", "dismissErrorBtn",
+      "resultBackHomeBtn", "resTypeBadge", "resTimestamp", "resVerdictIconWrap", "resVerdictIconSvg", "resVerdictLabel", "resPredictedClassBadge", "resVerdictSubtitle",
+      "resConfidenceValue", "resConfidenceNote", "resSubmittedContent", "resDetectedLanguage",
+      "resEvidenceInsightsRow", "resSupportingCount", "resContradictingCount", "resUnverifiedCount", "resAiExplanation", "resKeyInsightsList",
+      "resUrlSection", "resUrlExternalLink", "resUrlDomain", "resUrlDate", "resUrlWords", "resUrlTitle", "resUrlSummary",
+      "resImageSection", "resForensicBadge", "resImageQualityBadge", "resOrigImageImg", "resElaImageImg",
+      "resImgDimensions", "resImgFormat", "resImgElaMean", "resImgElaMax", "resImgAnomaliesList", "resImgIndicatorsList", "resImgMetadataList", "resImgAssessment",
+      "resSourceSection", "resSourceCountBadge", "resSourcesList", "resTechnicalDetails", "resTechnicalGrid",
+      "resToggleReportBtn", "resCopySummaryBtn", "resExportJsonBtn", "resAnotherClaimBtn",
+      "historySearchInput", "historyStatusSelect", "clearHistoryBtn", "clearHistoryLabel",
+      "historyListContainer", "historyCountSummary", "historyPagination",
+      "aboutVersionBadge", "aboutComponentsGrid", "aboutTechStack",
+    ].forEach((id) => {
+      dom[id] = $(id);
+    });
+  }
+
+  document.addEventListener("DOMContentLoaded", () => {
+    cacheDom();
+    bindEvents();
+    updateDetectedLanguageBadge();
+    refreshHealthStatus();
+    handleHashNavigation();
   });
-}
-
-// Auto-initialize when DOM is ready
-document.addEventListener("DOMContentLoaded", initDashboard);
+})();

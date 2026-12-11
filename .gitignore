@@ -1,12 +1,17 @@
 # Virtual Environments
 venv/
+.venv/
 fake_news_detector/venv/
 __pycache__/
 *.pyc
 
-# Local Datasets & Large Model Files
+# Local Datasets, Databases, Uploads & Large Model Files
 *.csv
 *.joblib
+*.db
+*.sqlite
+*.sqlite3
+data/uploads/
 
 # IDE settings
 .vscode/
